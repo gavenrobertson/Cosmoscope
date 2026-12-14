@@ -22,7 +22,9 @@ Not this: a cartoon space game, a hype-driven "explore the cosmos!" landing page
 
 ## The one idea
 One sentence that the headline, art, features and even the FAQ title can all come from:
-> To be set in step 1 (feature mining). Not decided yet.
+> Everything is where it is right now.
+
+Every planet, probe and rover sits at its real position for this second, every number carries a timestamp, and the clock is the main control. Claims, proof sections, motif and headlines: `docs/idea.md`.
 
 ## Reference
 - SpaceX's web and spacecraft UI: take its near-black canvas, wide-tracked uppercase labels, hairline rules, sparse type and full-bleed imagery. Don't take its layout, logo or branding. Details in `references/`.
@@ -54,4 +56,4 @@ One sentence that the headline, art, features and even the FAQ title can all com
 - Real distances, in km and light-minutes, computed for this moment.
 
 ## Signature feature (pick one, tied to this client)
-To be set in step 1. Front-runner: the live 3D solar system itself, with a time scrubber.
+**The Now Ruler.** A graduated time ruler along the bottom of the 3D scene. It opens at the current second. Dragging it moves every planet and probe along its real orbit, where orbits are drawn with one tick per day, and recomputes every distance and light delay. NOW snaps back to the present. Motif: graduation ticks (see `docs/idea.md`).
