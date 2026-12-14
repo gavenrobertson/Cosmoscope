@@ -1,10 +1,11 @@
-# Copy: <Client>
+# Copy: Cosmoscope
 
 Placeholder marketing copy is the second-biggest AI tell after fonts. Real copy goes here, and pages pull from it.
 
 ## Voice
-- **Sounds like:** <e.g. a sharp friend explaining it over coffee>
-- **Doesn't sound like:** <e.g. a SaaS landing page>
+- **Sounds like:** a quiet mission controller reading out what's true right now: "Mars is [live distance] km away. Its light left [N] minutes ago." (pattern only; the numbers come from the data)
+- **Doesn't sound like:** a space-themed SaaS landing page, a kids' cartoon, or a press release.
+- Numbers come from the live data, with units and a timestamp. Never a made-up or rounded-for-drama figure.
 - Use specific nouns, numbers, names and places: "Opens at 7. Ships in 2 days. 14 people, one office, since 2009."
 - Short sentences. Contractions are fine.
 - Every headline follows the one idea in the brief.
@@ -15,15 +16,15 @@ elevate · seamless · unleash · supercharge · journey · empower · boost · 
 ## Facts (source of truth)
 | Item | Value | Source / confirmed by |
 |---|---|---|
-| Name | | |
-| Address | | |
-| Phone | | |
-| Hours / schedule | | |
-| Founded / years active | | |
-| Named people | | |
-| Partners / affiliations | | |
-| Key numbers / results | | |
-| Guarantees / terms | | |
+| Name | Cosmoscope | Owner, 2026-12-14 |
+| Owner | Gaven Robertson (side project) | Owner |
+| What it is | Real-time 3D solar system explorer built on NASA/JPL open data | Owner |
+| Positions | JPL Horizons API, computed per request | Checked live 2026-12-14 |
+| Mars photos | NASA raw-image feed (Perseverance; sol 2068 on 2026-12-14) | Checked live 2026-12-14 |
+| Mission/planet photos | NASA Image and Video Library (public domain, credit "NASA" / "NASA/JPL-Caltech") | Checked live 2026-12-14 |
+| Not used | api.nasa.gov Mars Rover Photos API (archived by NASA) | api.nasa.gov banner |
+| Affiliation | Independent. **Not affiliated with or endorsed by NASA.** Must be said in the footer | NASA media guidelines |
+| Address / phone / hours | n/a (web app) | |
 
 ## Page copy
 
