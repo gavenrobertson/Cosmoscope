@@ -1,5 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { createBody, createSky } from "./bodies.js";
 import { BODIES, scenePos, readout } from "./astro.js";
 import { oklchToColor } from "./oklch.js";
 
@@ -22,13 +27,6 @@ const root = document.documentElement;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DAY = 86400000;
 
-// Planet tints for the true-color views (prototype only; real textures come later).
-const TINT = {
-  Sun: "oklch(93% 0.07 90)", Mercury: "oklch(62% 0.01 60)", Venus: "oklch(86% 0.05 85)",
-  Earth: "oklch(62% 0.09 240)", Mars: "oklch(60% 0.13 40)", Jupiter: "oklch(77% 0.05 70)",
-  Saturn: "oklch(83% 0.06 85)", Uranus: "oklch(83% 0.05 200)", Neptune: "oklch(60% 0.1 250)",
-};
-
 const token = (n) => getComputedStyle(root).getPropertyValue(n).trim();
 const tokenColor = (n) => oklchToColor(token(n));
 
@@ -45,6 +43,8 @@ const displayTime = () => new Date(Date.now() + offsetMs);
 const host = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -54,8 +54,10 @@ controls.enableDamping = true;
 controls.minDistance = 1.2;
 controls.maxDistance = 600;
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.35));
-const sunLight = new THREE.PointLight(0xffffff, 2.6, 0, 0);
+// Almost no ambient: night sides stay dark, as they are.
+const ambient = new THREE.AmbientLight(0xffffff, 0.04);
+scene.add(ambient);
+const sunLight = new THREE.PointLight(0xfff4e8, 3.2, 0, 0);
 scene.add(sunLight);
 
 // Stars: fixed points on a far sphere, no glow.
@@ -71,27 +73,24 @@ const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute("position", new THREE.BufferAttribute(p, 3));
 }
 const starMat = new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false });
-scene.add(new THREE.Points(starGeo, starMat));
+const starPoints = new THREE.Points(starGeo, starMat);
+scene.add(starPoints);
+const sky = createSky();
+scene.add(sky);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
 
 const orbitMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
 const tickMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 });
 const nodes = {};
 
 for (const b of BODIES) {
-  const group = new THREE.Group();
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(b.radius, 40, 20),
-    b.id === "Sun" ? new THREE.MeshBasicMaterial() : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 })
-  );
-  group.add(mesh);
-  if (b.ring) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(b.radius * 1.35, b.radius * 2.2, 64),
-      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
-    );
-    ring.rotation.x = -Math.PI / 2 + 0.47;
-    group.add(ring);
-  }
+  const view = createBody(b);
+  const group = view.group;
   scene.add(group);
 
   let orbit = null, ticks = null;
@@ -106,7 +105,7 @@ for (const b of BODIES) {
     ticks = new THREE.LineSegments(new THREE.BufferGeometry(), tickMat);
     scene.add(ticks);
   }
-  nodes[b.id] = { ...b, group, mesh, orbit, ticks, pos: new THREE.Vector3() };
+  nodes[b.id] = { ...b, ...view, orbit, ticks, pos: new THREE.Vector3() };
 }
 
 // Day ticks: one tick per day, 30 days either side of the shown day.
@@ -132,6 +131,7 @@ function updatePositions(date) {
     const p = scenePos(b.id, date);
     nodes[b.id].pos.set(...p);
     nodes[b.id].group.position.set(...p);
+    nodes[b.id].setTime(date);
   }
 }
 
@@ -141,17 +141,12 @@ function applyTheme() {
   orbitMat.color = tokenColor("--orbit");
   tickMat.color = tokenColor("--tick");
   const flat = token("--body-flat"); // set only in the plate negative
-  for (const b of BODIES) {
-    const n = nodes[b.id];
-    const c = flat ? oklchToColor(flat) : oklchToColor(TINT[b.id]);
-    if (flat && n.mesh.material.isMeshStandardMaterial) {
-      n.mesh.material = new THREE.MeshBasicMaterial();
-    } else if (!flat && b.id !== "Sun" && !n.mesh.material.isMeshStandardMaterial) {
-      n.mesh.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
-    }
-    n.mesh.material.color = c;
-    n.group.children[1]?.material.color.copy(c);
-  }
+  const flatColor = flat ? oklchToColor(flat) : null;
+  for (const b of BODIES) nodes[b.id].setFlat(!!flat, flatColor);
+  sky.visible = !flat;
+  starPoints.visible = !!flat;
+  bloom.strength = flat ? 0 : 0.85;
+  ambient.intensity = flat ? 1 : 0.04;
 }
 
 // ---------- camera framing ----------
@@ -175,17 +170,19 @@ function flyTo(target, camOffset, instant) {
   fly = { t0: performance.now(), dur: 1400, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target, toP: toPos };
 }
 
-function selectBody(id, travel) {
+function selectBody(id, travel, instant = false) {
   selected = id;
   for (const li of document.querySelectorAll("#body-list button")) li.setAttribute("aria-pressed", String(li.dataset.id === id));
   if (travel) {
     const n = nodes[id];
-    if (id === "Sun") { following = false; frameHome(false); }
+    if (id === "Sun") { following = false; frameHome(instant); }
     else {
       following = true;
       const dir = camera.position.clone().sub(controls.target).normalize();
       dir.y = Math.max(dir.y, 0.35); dir.normalize();
-      flyTo(n.pos.clone(), dir.multiplyScalar(n.radius * 14 + 2.5), false);
+      // Portrait screens need more distance to fit the body across the width.
+      const fit = Math.min(1, camera.aspect * 1.6);
+      flyTo(n.pos.clone(), dir.multiplyScalar((n.radius * (n.ring ? 7 : 5) + 0.5) / fit), instant);
     }
   }
   updateReadouts(true);
@@ -480,7 +477,16 @@ function frame(now) {
     camera.position.add(controls.target.clone().sub(prevTarget));
   }
   controls.update();
-  renderer.render(scene, camera);
+  // Close to a body, its own orbit line and day ticks would cut across the view.
+  for (const b of BODIES) {
+    const n = nodes[b.id];
+    if (!n.ticks) continue;
+    const near = camera.position.distanceTo(n.pos) < n.radius * 30;
+    n.ticks.visible = n.orbit.visible = !near;
+  }
+  // The sky sphere is centered on the camera: stars are at infinity.
+  sky.matrix.setPosition(camera.position);
+  composer.render();
   updateLabels();
   for (const b of BODIES) {
     if (b.id === selected || b.id === "Sun" || b.id === "Earth") {
@@ -504,6 +510,8 @@ function readoutCache(id) {
 function resize() {
   const w = host.clientWidth, h = host.clientHeight;
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  composer.setSize(w, h);
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
   camera.aspect = w / h;
@@ -523,4 +531,7 @@ resize();
 setOffset(0);
 selectBody(selected, false);
 frameHome(true);
+// ?focus=Earth opens close to a body (for screenshots and links).
+const focus = new URLSearchParams(location.search).get("focus");
+if (focus && nodes[focus]) { updatePositions(displayTime()); selectBody(focus, true, true); }
 requestAnimationFrame(frame);

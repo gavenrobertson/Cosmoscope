@@ -50,3 +50,10 @@ All fonts are open-licensed (SIL OFL).
 - **2. Black and white SpaceX** is the 2024–26 "premium dark minimal" default, and it's also a straight copy of the reference. It has no accent and no idea, so "right now" never shows on screen. Drop it, and carry its best parts (black, tracked uppercase, hairlines) into direction 4, where they have a reason.
 
 **Shortlist for step 3 (prototypes):** 3 The Almanac · 4 Countdown Clock · 5 Glass Plate.
+
+---
+
+## Step 3: prototype notes (2026-12-14)
+- Prototype: `prototype/` (Vite + three.js + astronomy-engine). Run `sh prototype/fetch-textures.sh`, then `npm run dev` in `prototype/`, and open `?variant=a|b|c`. Add `&focus=Earth` (or any planet) to open close to it.
+- The owner asked for a **realistic, high-quality 3D scene**. All three variants now share it. That works against **C Glass Plate**: its main idea is the negative, with flat dark planets, and realistic rendering only appears behind its Positive toggle.
+- Known leftovers (prototype only): labels can overlap the Sun's glow on phones. Planet rotation phase is real only for Earth.

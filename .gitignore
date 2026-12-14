@@ -3,3 +3,4 @@ screenshots/
 .DS_Store
 prototype/node_modules/
 prototype/dist/
+prototype/public/textures/

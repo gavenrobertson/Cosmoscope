@@ -34,6 +34,7 @@ Every planet, probe and rover sits at its real position for this second, every n
 - **Content the owner maintains:** none by hand. Everything comes live from APIs and is cached.
 - **Existing brand assets:** none. Name: Cosmoscope.
 - **Tech / hosting:** Vite + React + react-three-fiber (Three.js), deployed on Cloudflare. A Cloudflare Worker proxies the APIs, keeps the NASA API key secret and caches responses (the shared `DEMO_KEY` hits rate limits quickly).
+- **3D quality: realistic and high quality** (owner, 2026-12-14). Real planet textures, each planet's axis on its IAU pole direction, Earth's day and night side from sidereal time (city lights on the night side, clouds, atmosphere), Saturn's rings, an HDR Sun with bloom, and a real star map oriented to the galactic plane. The tick-mark motif and labels sit on top of this realistic scene; they never replace it. Prototype textures are Solar System Scope (CC BY 4.0, credited). Production uses NASA originals, compressed as KTX2, with smaller versions for phones.
 - **Performance:** full 3D on mid-range phones with touch controls. Budget textures and polygons for that from the start, with lighter assets on small screens rather than a separate mobile mode.
 - **Budget / timeline:** a side project with no deadline. V1 = live solar system + Mars deep-dive. Other things (past mission replays, the sun-activity view, asteroids) come after V1.
 - **Must keep:** nothing yet (new repo).
