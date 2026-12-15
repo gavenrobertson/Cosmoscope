@@ -96,8 +96,9 @@ export function CameraRig() {
     if (s.flight.id !== lastFlight.current && placed) {
       const first = lastFlight.current === -1;
       lastFlight.current = s.flight.id;
-      // First load goes home, unless a ?body= link asked for a body (instant flight).
-      if (s.selected === "Sun" || (first && !s.flight.instant)) home(first || s.flight.instant);
+      // First load goes home, unless a ?body= link asked for a body (instant flight). Flight 0 is the
+      // page's own opening view: a body picked before the scene was ready is a later flight, so it's flown to.
+      if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
       else {
         const dir = arrival(sel.group.position, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null);
         // Portrait screens need more distance to fit the body across the width.

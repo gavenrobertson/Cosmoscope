@@ -17,29 +17,37 @@
 .about-btn:hover { text-decoration-color: var(--ink); }
 
 /* Selected body: right rail. */
+/* Pinned to the top, not centred, so the readouts don't jump when a body's actions row comes or goes. */
 .rail {
-  position: absolute; z-index: 2; right: var(--inset); top: 50%; transform: translateY(-55%);
+  position: absolute; z-index: 2; right: var(--inset); top: calc(var(--masthead-h) + var(--space-6));
   width: var(--rail-w); display: grid; gap: var(--space-3);
 }
+/* From 768 px up the rail is always backed: orbit lines and stars otherwise read as rules and
+   punctuation in the readouts. (On phones it's backed only over a planet, like the clock.) */
+@media (min-width: 768px) { .rail[data-backing]::after { opacity: 1; } }
 .body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
 .ph-photos { min-height: 96px; }
 
 /* Readouts (docs/plans/instrument-row.md): no box. Labels mono, values display face, units mono.
-   On phones one ruled row across the rail; from 768 px up a ledger, one line per readout, because a
-   three-digit distance and a two-digit light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
+   On phones one ruled row of three equal columns, the last set flush right, so the columns don't drift
+   from body to body; from 768 px up a ledger, one line per readout, because a three-digit distance and a
+   two-digit light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
 .readouts {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3) var(--space-2);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2);
   padding: var(--space-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
 .readouts > div { display: grid; gap: var(--space-2); }
-/* Inline, not flex, so the literal spaces between value and unit stay in the text (screen readers and
-   copy-paste get "157.1 M km"); font-size 0 takes them out of the layout so the gaps come from the scale. */
+.readouts > div:last-child { justify-items: end; }
+/* Inline, not flex, so the literal spaces between value and unit stay in the text (a copy gets
+   "157.1 M KM"); font-size 0 takes them out of the layout so the gaps come from the scale. */
 .readouts dd { white-space: nowrap; font-size: 0; }
+.readouts .visually-hidden { font-size: 11px; } /* the spoken units: some screen readers skip zero-size text */
 .readout-val { font: 400 26px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
-.readout-unit { margin-left: var(--space-1); font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+/* Tracked like the mono labels; the word space in "M KM" pulled in so it doesn't read as two units. */
+.readout-unit { margin-left: var(--space-1); font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; word-spacing: -0.3em; color: var(--ink-soft); }
 .readout-val ~ .readout-val { margin-left: var(--space-2); } /* 8 MIN  43 S: pairs further apart than value and unit */
 @media (min-width: 768px) {
-  .readouts { display: grid; justify-content: stretch; gap: 0; padding: 0; }
+  .readouts { grid-template-columns: 1fr; gap: 0; padding: 0; }
   .readouts > div { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-2) 0; }
   .readouts > div + div { border-top: 1px solid var(--line); }
 }
@@ -128,6 +136,7 @@
   .ph-headline { display: none; } /* in the Details sheet on phones; the readouts carry the numbers here */
   .readout-val { font-size: 20px; }
   .readouts { border-bottom: 0; } /* the action links' underline and the list's rule follow within 46 px */
+  .body-list { border-top: 0; padding-top: 0; } /* the action link's underline already closes that block */
   .body-name { font-size: 32px; }
   .ph-photos { display: none; }
   .details-btn { display: inline-block; }

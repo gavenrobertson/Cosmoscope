@@ -63,7 +63,7 @@ It replaces the `[ READOUTS × 3 ]` placeholder box. The render audit flagged th
 ## Fixed after review
 A fresh code review found seven issues, all fixed:
 - Light-time units are `MIN`, `S` and `H` (was `M`, which read as "million" next to `M KM`).
-- Values and units are separated by literal spaces, so screen readers and copy-paste get `157.1 M km`, not `157.1M km`.
+- Values and units are separated by literal spaces, so a copy gets `157.1 M KM`, not `157.1M KM`; screen readers hear the units in words from visually hidden spans.
 - A rate that rounds to zero is labelled `RANGE RATE` (Earth at perihelion would have read `CLOSING 0.00`).
 - Decimals are chosen after rounding, so the rate doesn't jump from `1.00` to `1.0`.
 - Light time is rounded down, as copy.md says.
@@ -75,6 +75,14 @@ To keep the wider units inside 280 px, the spaces are set in the body face and t
 ## Found by the render review, and the change it led to
 At 280 px one row didn't fit real values. A three-digit distance plus a two-digit light time (Jupiter: `652.4 M KM`, `36 MIN 16 S`; Mercury near conjunction: `216.0 M KM`, `12 MIN 00 S`) wrapped the row 2+1, and the rail jumped about 30 px while scrubbing. My screenshot set left out Jupiter, so I missed it. The value-to-unit space (2.6 px) was also below the scale's 4 px minimum, a squeeze to fit.
 
-Decided (approved): from 768 px up the readouts are a ledger, one line per readout, label left, value right, hairlines between. Phones keep the row (335 px fits). The spaces between value and unit stay in the text for screen readers and copy-paste, but `font-size: 0` on the `dd` takes them out of the layout, and the gaps come from the scale: `--space-1` value to unit, `--space-2` between light-time pairs.
+Decided (approved): from 768 px up the readouts are a ledger, one line per readout, label left, value right, hairlines between. Phones keep the row (fits at 320 px too, measured). The spaces between value and unit stay in the text for copy-paste, but `font-size: 0` on the `dd` takes them out of the layout, and the gaps come from the scale: `--space-1` value to unit, `--space-2` between light-time pairs.
 
 Fixed meanwhile: `STEADY` replaces `RANGE RATE`; screen readers hear units in words; one fewer stacked rule on phones; the empty actions row no longer adds a 24 px gap in the rail from 768 px up; DESIGN.md lists Barlow Condensed 400.
+
+## Fixed after the second review (2026-12-15)
+- The spoken-unit spans get a real font size (they inherited `font-size: 0`, and some screen readers skip zero-size text).
+- Phones: three equal columns, the last flush right, so the middle column no longer drifts by body or when CLOSING and RECEDING swap.
+- Units tracked like the labels (0.1em); the word space inside `M KM` pulled in.
+- Phones: the body list loses its top rule, which ran 9 px under the action link's underline.
+- From 768 px up the rail is always backed and pinned below the masthead instead of centred, so the ledger doesn't jump 23 px between bodies with and without a surface link.
+- Next: a distance you can watch change, see `live-distance.md`.
