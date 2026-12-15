@@ -5,6 +5,9 @@ import { kmParts, lightTimeParts, rateParts } from "../lib/format";
 import { displayTime, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
 
+// Spoken and copied forms of the units; the mono abbreviations are for the eye only.
+const UNIT_WORDS: Record<string, string> = { h: "hours", min: "minutes", s: "seconds" };
+
 /**
  * The selected body's distance, light time and range rate for the time on the clock, as one
  * ruled row (docs/plans/instrument-row.md). Recomputed every second and whenever the ruler moves.
@@ -20,19 +23,24 @@ export function Readouts({ id }: { id: BodyId }) {
     <dl className="readouts">
       <div>
         <dt className="label-mono">{r.fromSun ? "From Sun" : "From Earth"}</dt>
-        <dd><span className="readout-val">{dist}</span> <span className="readout-unit">{distUnit}</span></dd>
+        <dd>
+          <span className="readout-val">{dist}</span>{" "}
+          <span className="readout-unit" aria-hidden="true">{distUnit}</span>
+          <span className="visually-hidden">{distUnit === "B km" ? "billion" : "million"} kilometres</span>
+        </dd>
       </div>
       <div>
         <dt className="label-mono">Light time</dt>
         <dd>
           {lightTimeParts(r.lightSec).map(([v, u], i) => (
-            <Fragment key={u}>{i > 0 && " "}<span className="readout-val">{v}</span> <span className="readout-unit">{u}</span></Fragment>
+            <Fragment key={u}>{i > 0 && " "}<span className="readout-val">{v}</span> <span className="readout-unit" aria-hidden="true">{u}</span><span className="visually-hidden">{UNIT_WORDS[u]}</span></Fragment>
           ))}
         </dd>
       </div>
       <div>
         <dt className="label-mono">{rate.word}</dt>
-        <dd><span className="readout-val">{rate.value}</span> <span className="readout-unit">km/s</span></dd>
+        <dd><span className="readout-val">{rate.value}</span> <span className="readout-unit" aria-hidden="true">km/s</span>
+          <span className="visually-hidden">kilometres per second</span></dd>
       </div>
     </dl>
   );

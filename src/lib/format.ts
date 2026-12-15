@@ -24,12 +24,12 @@ export function lightTimeParts(sec: number): [string, string][] {
 /**
  * Range rate in km/s: two decimals under 1 km/s, one from there up, chosen after rounding so
  * the digit count doesn't jump at 1. Closing or receding from the sign; a rate that rounds to
- * zero (Earth at perihelion and aphelion) has no direction, so it's labelled "Range rate".
+ * zero (Earth at perihelion and aphelion) has no direction, so it reads "Steady".
  */
-export function rateParts(kms: number): { word: "Closing" | "Receding" | "Range rate"; value: string } {
+export function rateParts(kms: number): { word: "Closing" | "Receding" | "Steady"; value: string } {
   const a = Math.abs(kms);
   const value = a < 0.995 ? a.toFixed(2) : a.toFixed(1);
-  const word = Number(value) === 0 ? "Range rate" : kms < 0 ? "Closing" : "Receding";
+  const word = Number(value) === 0 ? "Steady" : kms < 0 ? "Closing" : "Receding";
   return { word, value };
 }
 

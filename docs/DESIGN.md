@@ -51,7 +51,7 @@
 ```
 
 ## Type
-- **Display: Barlow Condensed** (300 and 500). A DIN-like grotesque drawn from California highway signs, so it reads as flat signage numerals like the KSC clock. Condensed, so the UTC time can run huge across a phone. Tabular figures, so live digits tick in place.
+- **Display: Barlow Condensed** (300, 400 for readout values, 500). A DIN-like grotesque drawn from California highway signs, so it reads as flat signage numerals like the KSC clock. Condensed, so the UTC time can run huge across a phone. Tabular figures, so live digits tick in place.
 - **Body: Barlow** (400 and 500). Same family as the display face, one step wider, so readable sentences under the condensed numerals still feel like one system.
 - **Labels: Martian Mono** (400). For small system text: units, timestamps, `┤ 158.5 M KM ├` readouts, `■ LIVE`. Its fixed-width digits keep live numbers steady.
 - All numbers that change live use `font-variant-numeric: tabular-nums`.
