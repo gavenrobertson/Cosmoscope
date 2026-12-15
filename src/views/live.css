@@ -24,19 +24,25 @@
 .body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
 .ph-photos { min-height: 96px; }
 
-/* Readouts: one ruled row, no box (docs/plans/instrument-row.md). Labels mono, values display face, units mono. */
+/* Readouts (docs/plans/instrument-row.md): no box. Labels mono, values display face, units mono.
+   On phones one ruled row across the rail; from 768 px up a ledger, one line per readout, because a
+   three-digit distance and a two-digit light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
 .readouts {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3) var(--space-2);
   padding: var(--space-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
 .readouts > div { display: grid; gap: var(--space-2); }
-/* Inline, not flex, so the literal spaces between value and unit render (and reach screen readers
-   and copy-paste as "157.1 M km"); inline boxes share the baseline on their own.
-   The spaces are set in the body face at 13 px (about 3 px wide), so the row fits the 280 px rail. */
-.readouts dd { white-space: nowrap; font: 400 13px/1 var(--font-body); }
+/* Inline, not flex, so the literal spaces between value and unit stay in the text (screen readers and
+   copy-paste get "157.1 M km"); font-size 0 takes them out of the layout so the gaps come from the scale. */
+.readouts dd { white-space: nowrap; font-size: 0; }
 .readout-val { font: 400 26px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
-.readout-unit { font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
-.readout-unit:not(:last-child) { margin-right: var(--space-1); } /* 8 MIN · 43 S: pairs further apart than value and unit */
+.readout-unit { margin-left: var(--space-1); font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.readout-val ~ .readout-val { margin-left: var(--space-2); } /* 8 MIN  43 S: pairs further apart than value and unit */
+@media (min-width: 768px) {
+  .readouts { display: grid; justify-content: stretch; gap: 0; padding: 0; }
+  .readouts > div { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-2) 0; }
+  .readouts > div + div { border-top: 1px solid var(--line); }
+}
 /* The rail shows its own headline from 768 px up, so the Details sheet's copy is for phones (and stays hidden if a phone rotates past 768 with the sheet open). */
 @media (min-width: 768px) { .phone-only { display: none; } }
 .rail-action {

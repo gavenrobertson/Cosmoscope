@@ -9,8 +9,8 @@ import { useSecondTick } from "./useNow";
 const UNIT_WORDS: Record<string, string> = { h: "hours", min: "minutes", s: "seconds" };
 
 /**
- * The selected body's distance, light time and range rate for the time on the clock, as one
- * ruled row (docs/plans/instrument-row.md). Recomputed every second and whenever the ruler moves.
+ * The selected body's distance, light time and range rate for the time on the clock: a ruled row on
+ * phones, a ledger from 768 px up (docs/plans/instrument-row.md). Recomputed every second and whenever the ruler moves.
  * Earth is measured from the Sun; everything else from Earth.
  */
 export function Readouts({ id }: { id: BodyId }) {

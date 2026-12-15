@@ -72,7 +72,9 @@ A fresh code review found seven issues, all fixed:
 
 To keep the wider units inside 280 px, the spaces are set in the body face and the gap between cells is `--space-2`.
 
-## Found by the render review (open)
-At 280 px the row doesn't fit real values. A three-digit distance plus a two-digit light time (Jupiter today: `652.4 M KM`, `36 MIN 16 S`; Mercury near conjunction: `216.0 M KM`, `12 MIN 00 S`) wraps the row 2+1, and the rail jumps about 30 px while scrubbing. My screenshot set left out Jupiter, so I missed it. The spacing between value and unit (2.6 px) is also below the scale's 4 px minimum, which was a squeeze to fit. This needs a layout decision for 768 px and up; phones (335 px) fit.
+## Found by the render review, and the change it led to
+At 280 px one row didn't fit real values. A three-digit distance plus a two-digit light time (Jupiter: `652.4 M KM`, `36 MIN 16 S`; Mercury near conjunction: `216.0 M KM`, `12 MIN 00 S`) wrapped the row 2+1, and the rail jumped about 30 px while scrubbing. My screenshot set left out Jupiter, so I missed it. The value-to-unit space (2.6 px) was also below the scale's 4 px minimum, a squeeze to fit.
+
+Decided (approved): from 768 px up the readouts are a ledger, one line per readout, label left, value right, hairlines between. Phones keep the row (335 px fits). The spaces between value and unit stay in the text for screen readers and copy-paste, but `font-size: 0` on the `dd` takes them out of the layout, and the gaps come from the scale: `--space-1` value to unit, `--space-2` between light-time pairs.
 
 Fixed meanwhile: `STEADY` replaces `RANGE RATE`; screen readers hear units in words; one fewer stacked rule on phones; the empty actions row no longer adds a 24 px gap in the rail from 768 px up; DESIGN.md lists Barlow Condensed 400.
