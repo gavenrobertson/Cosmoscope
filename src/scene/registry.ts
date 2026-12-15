@@ -2,10 +2,17 @@
 import type * as THREE from "three";
 import type { BodyId } from "../lib/astro";
 
+export type DetailLevel = "overview" | "high";
+
 export interface BodyHandle {
   group: THREE.Group;
   radius: number;
   hasRing: boolean;
+  /** North pole direction in the scene (the ring plane's normal for Saturn). */
+  pole: THREE.Vector3;
+  /** Width in texels of the color map showing now (sets how close the camera may go). */
+  readonly texWidth: number;
+  setLevel(level: DetailLevel): void;
   setTime(date: Date): void;
 }
 

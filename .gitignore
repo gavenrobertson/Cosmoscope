@@ -8,3 +8,4 @@ public/textures/
 .wrangler/
 dist/
 .cloudflare/
+.cache/

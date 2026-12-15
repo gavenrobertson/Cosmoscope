@@ -1,78 +1,192 @@
-import { useEffect, useMemo } from "react";
+import { use, useEffect, useMemo } from "react";
+import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { BodyDef } from "../lib/astro";
-import { siderealHours } from "../lib/astro";
-import { LOOKS, DEG, poleToScene, texture, atmosphereMaterial, earthMaterial, ringGeometry } from "./looks";
-import { registry } from "./registry";
+import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
+import { displayTime } from "../state/store";
+import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
+import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, bindSpace, setNormalMap } from "./shaders";
+import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, maxTier, OVERVIEW } from "./textures";
+import { registry, type DetailLevel } from "./registry";
 
-const SEGMENTS = 64;
+const SEGMENTS = { overview: [64, 32], high: [256, 128] } as const;
 
-/** One body: textured sphere on its real axis, plus clouds, atmosphere and rings where they exist. */
-export function Body({ def }: { def: BodyDef }) {
-  const handle = useMemo(() => {
-    const look = LOOKS[def.id];
-    const group = new THREE.Group();   // placed on the orbit
-    const tilt = new THREE.Group();    // axis along the IAU pole
-    tilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), poleToScene(look.pole));
-    const spin = new THREE.Group();    // rotation about the pole
-    group.add(tilt);
-    tilt.add(spin);
+// Overview maps for every body, loaded before the scene shows (the reveal never shows a blank planet).
+type Overview = { color: Map<string, THREE.Texture>; night?: THREE.Texture; clouds?: THREE.Texture; ring?: THREE.Texture };
+let overview: Promise<Overview> | null = null;
+function loadOverview(gl: THREE.WebGLRenderer) {
+  return (overview ??= initTextures(gl).then(async () => {
+    const month = displayTime().getUTCMonth();
+    const keys = BODIES.map((b) => colorKey(b.id, month));
+    const [colors, night, clouds, ring] = await Promise.all([
+      Promise.all(keys.map((k) => loadMap(k, pickTier(k, OVERVIEW)))),
+      loadMap("Earth/night", OVERVIEW),
+      loadMap("Earth/clouds", OVERVIEW),
+      loadPng("/textures/Saturn/ring.png"),
+    ]);
+    return { color: new Map(keys.map((k, i) => [k, colors[i]])), night, clouds, ring };
+  }));
+}
 
-    const geo = new THREE.SphereGeometry(def.radius, SEGMENTS, SEGMENTS / 2);
-    let material: THREE.Material;
-    if (def.id === "Sun") {
-      const m = new THREE.MeshBasicMaterial({ map: texture(look.map) });
-      m.color.setScalar(2.4); // HDR, so bloom picks up the Sun and nothing else
-      material = m;
-    } else if (def.id === "Earth") {
-      material = earthMaterial(look);
-    } else {
-      material = new THREE.MeshStandardMaterial({ map: texture(look.map), roughness: 1, metalness: 0 });
+/** Every body. Suspends until the overview maps are in. */
+export function Bodies() {
+  const gl = useThree((s) => s.gl);
+  const maps = use(loadOverview(gl));
+  return BODIES.map((b) => <Body key={b.id} def={b} maps={maps} />);
+}
+
+interface Slot { key: string; size: number }
+
+function buildBody(def: BodyDef, maps: Overview) {
+  const look = LOOKS[def.id];
+  const group = new THREE.Group();   // placed on the orbit
+  const tilt = new THREE.Group();    // axis along the IAU pole
+  tilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), poleToScene(look.pole));
+  const spin = new THREE.Group();    // rotation about the pole
+  group.add(tilt);
+  tilt.add(spin);
+
+  let month = displayTime().getUTCMonth();
+  const geometries = new Map<DetailLevel, THREE.SphereGeometry>();
+  const sphere = (level: DetailLevel) => {
+    let g = geometries.get(level);
+    if (!g) geometries.set(level, (g = new THREE.SphereGeometry(def.radius, ...SEGMENTS[level])));
+    return g;
+  };
+
+  const ringR = look.ring && [look.ring[0] * def.radius, look.ring[1] * def.radius] as const;
+  const material = planetMaterial({
+    shading: look.shading,
+    map: maps.color.get(colorKey(def.id, month))!,
+    minnaert: look.minnaert,
+    lunar: look.lunar,
+    haze: look.haze,
+    ring: ringR && maps.ring ? { inner: ringR[0], outer: ringR[1], map: maps.ring } : undefined,
+  });
+  const surface = new THREE.Mesh(sphere("overview"), material);
+  bindSpace(surface, material);
+  spin.add(surface);
+
+  let clouds: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
+  if (look.earth) {
+    material.uniforms.uNight.value = maps.night;
+    material.uniforms.uClouds.value = maps.clouds;
+    const cm = cloudMaterial(maps.clouds!);
+    clouds = new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS.overview), cm);
+    bindSpace(clouds, cm);
+    spin.add(clouds); // fixed to the ground: the cloud map is a snapshot, not live weather
+  }
+  if (look.atmo) {
+    const am = atmosphereMaterial(look.atmo.color, look.atmo.strength);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(def.radius * look.atmo.scale, 128, 64), am);
+    bindSpace(shell, am);
+    tilt.add(shell);
+  }
+  if (ringR && maps.ring) {
+    const rm = ringMaterial(maps.ring, def.radius);
+    const ring = new THREE.Mesh(ringGeometry(ringR[0], ringR[1]), rm);
+    bindSpace(ring, rm);
+    tilt.add(ring);
+  }
+
+  // Detail: which tier of each map is showing, and swaps between tiers.
+  let level: DetailLevel = "overview";
+  let token = 0;
+  let shown: Record<string, Slot> = { color: { key: colorKey(def.id, month), size: OVERVIEW } };
+  let texWidth = OVERVIEW;
+
+  function wanted(): Record<string, Slot> {
+    const tier = (key: string, high: number) => ({ key, size: pickTier(key, level === "high" ? high : OVERVIEW) });
+    const slots: Record<string, Slot> = { color: tier(colorKey(def.id, month), maxTier) };
+    if (look.earth) {
+      slots.night = tier("Earth/night", maxTier);
+      slots.clouds = tier("Earth/clouds", maxTier);
     }
-    spin.add(new THREE.Mesh(geo, material));
+    if (level === "high") {
+      if (look.normal && hasMap(`${def.id}/normal`)) slots.normal = tier(`${def.id}/normal`, maxTier);
+      if (look.earth && hasMap("Earth/ocean")) slots.ocean = tier("Earth/ocean", maxTier);
+    }
+    return slots;
+  }
 
-    let clouds: THREE.Mesh | null = null;
-    if (look.clouds) {
-      clouds = new THREE.Mesh(
-        new THREE.SphereGeometry(def.radius * 1.012, SEGMENTS, SEGMENTS / 2),
-        new THREE.MeshStandardMaterial({ alphaMap: texture(look.clouds, false), transparent: true, depthWrite: false, roughness: 1 })
-      );
-      spin.add(clouds);
+  async function refresh() {
+    const my = ++token;
+    const want = wanted();
+    const entries = Object.entries(want);
+    const textures = await Promise.all(entries.map(([, s]) => loadMap(s.key, s.size)));
+    if (my !== token) return; // a newer request won
+    const t = Object.fromEntries(entries.map(([name], i) => [name, textures[i]]));
+    material.uniforms.uMap.value = t.color;
+    if (look.earth) {
+      material.uniforms.uNight.value = t.night;
+      material.uniforms.uClouds.value = t.clouds;
+      clouds!.material.uniforms.uMap.value = t.clouds;
+      material.uniforms.uOcean.value = t.ocean ?? null;
+      material.uniforms.uHasOcean.value = t.ocean ? 1 : 0;
     }
-    if (look.atmo) {
-      tilt.add(new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.035, SEGMENTS, SEGMENTS / 2), atmosphereMaterial(look.atmo)));
+    setNormalMap(material, t.normal ?? null, look.normal ?? 1);
+    surface.geometry = sphere(level);
+    if (clouds) {
+      clouds.geometry.dispose();
+      clouds.geometry = new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS[level]);
     }
-    if (look.ring) {
-      const ring = new THREE.Mesh(
-        ringGeometry(def.radius * 1.24, def.radius * 2.27),
-        new THREE.MeshBasicMaterial({ map: texture(look.ring), transparent: true, side: THREE.DoubleSide, depthWrite: false, color: new THREE.Color(0.95, 0.9, 0.82) })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      tilt.add(ring);
+    for (const [name, s] of Object.entries(shown)) {
+      const now = want[name];
+      if (!now || now.key !== s.key || now.size !== s.size) releaseMap(s.key, s.size);
     }
+    shown = want;
+    texWidth = want.color.size;
+  }
 
-    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    return {
-      group,
-      radius: def.radius,
-      hasRing: !!look.ring,
-      setTime(date: Date) {
-        // Earth: sidereal time puts the real hemisphere in daylight (texture's prime
-        // meridian sits on local +X). Others: true rate, arbitrary phase.
-        if (def.id === "Earth") {
-          spin.rotation.y = siderealHours(date) * 15 * DEG;
-          if (clouds && !reduceMotion) clouds.rotation.y = (date.getTime() / 3.6e6) * 0.004;
-        } else if (!reduceMotion) {
-          spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
+  let monthTimer = 0;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return {
+    group,
+    radius: def.radius,
+    hasRing: !!look.ring,
+    pole: poleToScene(look.pole),
+    get texWidth() { return texWidth; },
+    setLevel(next: DetailLevel) {
+      if (next === level) return;
+      level = next;
+      void refresh();
+    },
+    setTime(date: Date) {
+      // Earth: sidereal time puts the real hemisphere in daylight (the map's prime
+      // meridian sits on local +X). Others: true rate, arbitrary phase.
+      if (def.id === "Earth") {
+        spin.rotation.y = siderealHours(date) * 15 * DEG;
+        // Blue Marble for the month shown; wait for the ruler to settle before loading.
+        const m = date.getUTCMonth();
+        if (m !== month) {
+          month = m;
+          clearTimeout(monthTimer);
+          monthTimer = window.setTimeout(() => void refresh(), 250);
         }
-      },
-    };
-  }, [def]);
+      } else if (!reduceMotion) {
+        spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
+      }
+    },
+  };
+}
 
+function Body({ def, maps }: { def: BodyDef; maps: Overview }) {
+  const handle = useMemo(() => buildBody(def, maps), [def, maps]);
   useEffect(() => {
     registry.bodies[def.id] = handle;
     return () => { delete registry.bodies[def.id]; };
   }, [def.id, handle]);
-
   return <primitive object={handle.group} />;
+}
+
+/** High detail for the selected body and the one before it; overview maps for the rest. */
+export function DetailDirector({ selected }: { selected: BodyId }) {
+  const recent = useMemo(() => [] as BodyId[], []);
+  useEffect(() => {
+    const i = recent.indexOf(selected);
+    if (i >= 0) recent.splice(i, 1);
+    recent.unshift(selected);
+    recent.length = Math.min(recent.length, 2);
+    for (const b of BODIES) registry.bodies[b.id]?.setLevel(recent.includes(b.id) ? "high" : "overview");
+  }, [selected, recent]);
+  return null;
 }

@@ -74,7 +74,7 @@
   - **Clock** (bottom-left, above the ruler): date line, the oversized time, then the state (`NOW` or `+12 d 04 h from now`).
   - **Now Ruler** (bottom edge, full width): `--ruler-h` tall, `--bg-raised`, hairline top, NOW button at the right end.
   - **Selected-body rail:** right side at 768 px and up (`--rail-w`, vertically centered). On phones it's a top block between masthead and scene.
-- **Shift the scene, not the UI.** The renderer's view offset moves the scene's center into the space the overlays leave free (`--scene-shift-x/y`, per breakpoint). Never shrink the canvas to make room.
+- **Shift the scene, not the UI.** The renderer's view offset moves the scene's center into the space the overlays leave free (`--scene-shift-x/y`, per breakpoint). From 768 px up the horizontal shift is at least enough to center the scene left of the rail, `(--rail-w + --inset) / 2` of the canvas, and a selected body is framed to fit that free width. Never shrink the canvas to make room.
 - **Labels avoid the UI.** Planet labels treat overlay regions and the selection bracket as obstacles. They flip left when there's no room on the right, and hide rather than overlap.
 - Spacing comes only from the scale. Overlay insets: `--space-5` at 768 px and up, `--space-4` below.
 - No cards. Separate with hairline rules (`--line`), space and type. If text sits over a busy part of the scene, back it with `--bg-raised`, square-cornered.
@@ -91,14 +91,15 @@
 
 ## 3D rendering
 The owner's requirement: realistic and high quality. The scene is the art.
-- **Bodies:** real surface textures; each axis on its IAU pole direction; Earth rotated by sidereal time, so its day side matches the real clock; Earth city lights only on the night side; a cloud layer; atmosphere rims (Earth, Venus, Mars, Uranus, Neptune); Saturn's rings in its equatorial plane.
-- **Light:** the Sun is the only light (a point light, no falloff). Ambient light is 0.04, so night sides stay dark. ACES filmic tone mapping at exposure 1.05.
+- **Bodies:** real surface maps; each axis on its IAU pole direction; Earth rotated by sidereal time, so its day side matches the real clock, and its map is the Blue Marble for the month on the clock. Relief from elevation data on Earth, Mars and Mercury (exaggerated ×3 on Mars and ×1.5 on Mercury, whose sharper elevation model needs less; credited as such), faded out over the last 3° around each pole. Earth: sun glint on open water only, cloud shadows, city lights only on the night side, under the clouds. Thin air shells sized to each atmosphere (Venus, Earth, Mars, Uranus, Neptune), blue at the limb with a narrow warm band at the terminator. Saturn's rings in its equatorial plane; the rings shadow the globe and the globe shadows the rings.
+- **Light:** the Sun is the only light, computed in each body's shader as parallel sunlight (irradiance 1.02). Rocky bodies use Lommel–Seeliger shading (bright to the limb, like real photos), gas giants Minnaert limb darkening, the Sun Eddington limb darkening. Ambient 0.006, so night sides stay dark. ACES filmic tone mapping at exposure 1.05, 4× multisampling (2× at device pixel ratio 2).
 - **Bloom:** only the Sun gets it (HDR color, bloom threshold 0.92, strength 0.85). Nothing in the UI glows.
 - **Sky:** a galactic star map rotated into the ecliptic frame with the J2000 matrix, centered on the camera so stars sit at infinity.
 - **Motif in the scene:** orbit hairlines in `--scene-orbit`, and day ticks in `--scene-tick` for 30 days either side of the shown day (longer every 10th day). A body's own orbit and ticks hide when the camera is within 30 radii of it.
 - **Honest scale:** distances use a square-root scale and planet sizes are enlarged. Say so in the scale note (bottom-right at 768 px and up; in the info sheet on phones).
-- **Textures:** NASA originals in production (Blue Marble, Viking MDIM, Cassini and Voyager maps), compressed as KTX2, 2k on phones and 4k on desktop. Credit every texture source in the about sheet.
-- **Phone budget:** pixel ratio capped at 2, 64×32-segment spheres, bloom at half resolution, and no texture over 4096 px.
+- **Textures:** KTX2 (ETC1S color, UASTC normals), built by `npm run textures`. 1k maps for every body in the overview; the selected body and the one before it load the largest tier the device takes: 8k where the GPU allows 8192 px textures and the device reports 4 GB of memory or more, otherwise 4k. Jupiter, Saturn, Venus and the Sun top out at 4k, Uranus and Neptune at 2k (no better maps exist). Credit every source in the about sheet.
+- **Zoom limit:** the camera may come no closer than the distance where the loaded map still gives one texel per device pixel at the disk's center.
+- **Phone budget:** pixel ratio capped at 2; 64×32-segment spheres except the selected body (256×128); bloom at half resolution.
 
 ## Motion
 - **One page-load reveal:** the scene fades in from `--bg` (Sun first), then the clock, rail and ruler appear in a staggered sequence over `--dur-reveal`. Nothing else animates in.

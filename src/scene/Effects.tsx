@@ -12,7 +12,10 @@ export function Effects() {
   const composer = useMemo(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     gl.toneMappingExposure = 1.05;
-    const c = new EffectComposer(gl);
+    // Multisampled target: without it the composer drops the canvas's antialiasing and limbs stair-step.
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: dpr >= 2 ? 2 : 4 });
+    const c = new EffectComposer(gl, target);
     c.addPass(new RenderPass(scene, camera));
     c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.92));
     c.addPass(new OutputPass());

@@ -7,6 +7,7 @@ import { registry } from "./registry";
 /** Moves every body to its position for the displayed time. Runs before anything else each frame. */
 export function Clockwork() {
   const last = useRef(-Infinity);
+  const placed = useRef(new WeakSet<object>());
   useFrame(() => {
     const t = displayTime();
     const move = Math.abs(t.getTime() - last.current) >= 1000;
@@ -14,7 +15,11 @@ export function Clockwork() {
     for (const b of BODIES) {
       const h = registry.bodies[b.id];
       if (!h) continue;
-      if (move) h.group.position.set(...scenePos(b.id, t));
+      // A body that just mounted is placed at once, not at the next whole second.
+      if (move || !placed.current.has(h)) {
+        h.group.position.set(...scenePos(b.id, t));
+        placed.current.add(h);
+      }
       h.setTime(t);
     }
   }, -2);

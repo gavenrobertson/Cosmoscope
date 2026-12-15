@@ -3,8 +3,8 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { BODIES } from "../lib/astro";
-import { selectBody } from "../state/store";
-import { Body } from "./Body";
+import { selectBody, useStore } from "../state/store";
+import { Bodies, DetailDirector } from "./Body";
 import { Sky } from "./Sky";
 import { Orbits } from "./Orbits";
 import { Clockwork } from "./Clockwork";
@@ -19,6 +19,7 @@ const tmp = new THREE.Vector3();
 /** The full-bleed live solar system. Tap a body (within 32 px) to fly to it. */
 export function Scene() {
   const down = useRef<{ x: number; y: number } | null>(null);
+  const selected = useStore((s) => s.selected);
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const start = down.current;
@@ -50,14 +51,19 @@ export function Scene() {
     >
       <Canvas
         dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        // The composer antialiases its own target, so the canvas needs none (that saves a multisampled
+        // backbuffer). Keeping the drawing buffer is only for headless screenshots in dev.
+        gl={{ antialias: false, preserveDrawingBuffer: import.meta.env.DEV }}
         camera={{ fov: 38, near: 0.05, far: 3000, position: [20, 50, 60] }}
+        onCreated={({ gl, camera }) => {
+          // Dev only: lets scripts read renderer stats and the camera.
+          if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __camera: camera, __registry: registry });
+        }}
       >
-        <ambientLight intensity={0.04} />
-        <pointLight intensity={3.2} distance={0} decay={0} />
         <Suspense fallback={null}>
           <Sky />
-          {BODIES.map((b) => <Body key={b.id} def={b} />)}
+          <Bodies />
+          <DetailDirector selected={selected} />
         </Suspense>
         <Orbits />
         <OrbitControls makeDefault enableDamping minDistance={1.2} maxDistance={600} />

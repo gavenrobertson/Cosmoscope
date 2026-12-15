@@ -10,7 +10,7 @@ const TICK_DAYS = 30;
 
 /** Orbit hairlines plus the motif: one tick per day, 30 days either side of the shown day. */
 export function Orbits() {
-  const { group, items } = useMemo(() => {
+  const { group, items, orbitMat, tickMat } = useMemo(() => {
     const orbitMat = new THREE.LineBasicMaterial({ color: tokenColor("--scene-orbit"), transparent: true, opacity: 0.55 });
     const tickMat = new THREE.LineBasicMaterial({ color: tokenColor("--scene-tick"), transparent: true, opacity: 0.9 });
     const group = new THREE.Group();
@@ -23,8 +23,9 @@ export function Orbits() {
       group.add(orbit, ticks);
       return { def: b, orbit, ticks };
     });
-    return { group, items };
+    return { group, items, orbitMat, tickMat };
   }, []);
+  const reduceMotion = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
   const lastDay = useRef<number | null>(null);
   useFrame(({ camera }) => {
@@ -43,12 +44,18 @@ export function Orbits() {
         ticks.geometry.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
       }
     }
-    // Close to a body, its own orbit and ticks would cut across the view.
+    // Close to a body, its own orbit and ticks would cut across the view; the other
+    // orbits fade back, since near the ecliptic they streak across the close-up.
+    let closeUp = false;
     for (const { def, orbit, ticks } of items) {
       const h = registry.bodies[def.id];
       const near = !!h && camera.position.distanceTo(h.group.position) < def.radius * 30;
       orbit.visible = ticks.visible = !near;
+      closeUp ||= near;
     }
+    const k = reduceMotion ? 1 : 0.08;
+    orbitMat.opacity += ((closeUp ? 0.12 : 0.55) - orbitMat.opacity) * k;
+    tickMat.opacity += ((closeUp ? 0.2 : 0.9) - tickMat.opacity) * k;
   });
   return <primitive object={group} />;
 }

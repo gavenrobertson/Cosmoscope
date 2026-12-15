@@ -38,13 +38,35 @@ export function LiveSky() {
   );
 }
 
+const SSS = <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a>;
+const CCBY = <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
+
+/** Where every map on screen comes from (docs/plans/planet-detail.md). */
+function Credits() {
+  return (
+    <section className="credits" aria-labelledby="credits-title">
+      <h3 className="label-mono" id="credits-title">Planet maps</h3>
+      <dl>
+        <dt>Earth</dt>
+        <dd>NASA Blue Marble Next Generation, the map for the month shown. City lights: NASA Black Marble 2016. Clouds, relief and oceans: {SSS}, {CCBY}.</dd>
+        <dt>Mars</dt>
+        <dd>{SSS}, from Viking imagery, {CCBY}. Relief: NASA MOLA elevation, exaggerated three times.</dd>
+        <dt>Mercury</dt>
+        <dd>{SSS}, from MESSENGER imagery, {CCBY}. Relief: USGS MESSENGER elevation model, exaggerated one and a half times.</dd>
+        <dt>Sun, Venus, Jupiter, Saturn, Uranus, Neptune, stars</dt>
+        <dd>{SSS}, from NASA and ESO imagery, {CCBY}.</dd>
+      </dl>
+    </section>
+  );
+}
+
 export function AboutSheet() {
   return (
     <Sheet title="About">
       <Placeholder name="What this is" note="One paragraph, from docs/copy.md" />
       <Placeholder name="Data sources" note="astronomy-engine · JPL Horizons · NASA raw images · NASA Image Library, each with its timestamp" />
       <Placeholder name="Scale note" note="Square-root distances, enlarged planets" />
-      <Placeholder name="Credits" note="Textures: Solar System Scope (CC BY 4.0) / NASA. Art: Galileo, Trouvelot, Voyager 1" />
+      <Credits />
       <Placeholder name="Not affiliated with NASA" note="Required line, from docs/copy.md" />
     </Sheet>
   );
