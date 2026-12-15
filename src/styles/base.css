@@ -35,7 +35,23 @@ a { color: inherit; }
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
+/*
+ * Backing for UI over a planet (DESIGN.md: --bg-raised is the backing for UI over busy 3D).
+ * The scene updater adds .is-backed only while the selected planet is behind the element, so
+ * text keeps its contrast in close-ups and floats on the sky everywhere else. A pseudo-element,
+ * so nothing shifts when it appears.
+ */
+[data-backing] { isolation: isolate; }
+[data-backing]::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: calc(-1 * var(--backing-y, var(--space-3))) calc(-1 * var(--backing-x, var(--space-3)));
+  background: var(--bg-raised); border: 1px solid var(--line);
+  opacity: 0;
+}
+[data-backing].is-backed::after { opacity: 1; }
+
 @media (prefers-reduced-motion: no-preference) {
+  [data-backing]::after { transition: opacity var(--dur-fast) var(--ease-out); }
   .reveal { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 120ms + 300ms); }
   @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
 }

@@ -5,7 +5,7 @@ import { useSecondTick } from "./useNow";
 export function Masthead({ source }: { source: string }) {
   useSecondTick();
   return (
-    <header className="masthead">
+    <header className="masthead" data-backing>
       <a className="brand" href="/" data-obstacle>Cosmoscope</a>
       <p className="source label-mono" data-obstacle>
         <span className="live-dot" aria-hidden="true" />

@@ -12,6 +12,7 @@
   content: ""; position: absolute; left: -10px; top: calc(100% + 7px); width: 13px; height: 1px;
   background: var(--ink-soft); transform: rotate(-45deg); transform-origin: left center;
 }
+.label { --backing-x: var(--space-2); --backing-y: var(--space-1); }
 .label.is-left::before { left: auto; right: -10px; transform: rotate(45deg); transform-origin: right center; }
 .label-name { color: var(--ink); }
 .label-val { color: var(--ink-soft); }

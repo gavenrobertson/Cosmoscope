@@ -75,6 +75,7 @@
   - **Now Ruler** (bottom edge, full width): `--ruler-h` tall, `--bg-raised`, hairline top, NOW button at the right end.
   - **Selected-body rail:** right side at 768 px and up (`--rail-w`, vertically centered). On phones it's a top block between masthead and scene.
 - **Shift the scene, not the UI.** The renderer's view offset moves the scene's center into the space the overlays leave free (`--scene-shift-x/y`, per breakpoint). From 768 px up the horizontal shift is at least enough to center the scene left of the rail, `(--rail-w + --inset) / 2` of the canvas, and a selected body is framed to fit that free width. Never shrink the canvas to make room.
+- **Backing over a planet.** UI floats on the sky. Where the selected planet (or Saturn's ring) is behind a block of UI, that block gets a solid `--bg-raised` panel with a `--line` hairline; the masthead, and the rail on phones, get a full-width band instead. It fades in over `--dur-fast` (instantly under reduced motion). Never translucent, never blurred: frosted glass stays banned.
 - **Labels avoid the UI.** Planet labels treat overlay regions and the selection bracket as obstacles. They flip left when there's no room on the right, and hide rather than overlap.
 - Spacing comes only from the scale. Overlay insets: `--space-5` at 768 px and up, `--space-4` below.
 - No cards. Separate with hairline rules (`--line`), space and type. If text sits over a busy part of the scene, back it with `--bg-raised`, square-cornered.

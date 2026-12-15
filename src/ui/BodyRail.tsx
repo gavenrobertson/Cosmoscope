@@ -7,7 +7,7 @@ import { Placeholder } from "./Placeholder";
 export function BodyRail() {
   const selected = useStore((s) => s.selected);
   return (
-    <aside className="rail reveal" style={{ ["--i" as string]: 2 }} aria-labelledby="body-name" data-obstacle>
+    <aside className="rail reveal" style={{ ["--i" as string]: 2 }} aria-labelledby="body-name" data-obstacle data-backing>
       <p className="label-mono">Selected</p>
       <h2 className="body-name" id="body-name">{selected}</h2>
       <Placeholder className="ph-headline" name="Headline sentence" note="Distance + light time for this second, from the data" />

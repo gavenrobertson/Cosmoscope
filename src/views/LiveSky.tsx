@@ -19,7 +19,7 @@ export function LiveSky() {
       <Masthead source="astronomy-engine" />
       <BodyRail />
       <Clock />
-      <p className="scale-note label-mono">Heliocentric, ecliptic plane. Distances on a square-root scale; planet sizes enlarged.</p>
+      <p className="scale-note label-mono" data-backing>Heliocentric, ecliptic plane. Distances on a square-root scale; planet sizes enlarged.</p>
       <NowRuler />
       {sheet === "layers" && (
         <Sheet title="Layers">

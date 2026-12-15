@@ -6,7 +6,7 @@ export function LabelLayer() {
   return (
     <div className="labels" aria-hidden="true">
       {BODIES.map((b) => (
-        <div key={b.id} className="label" ref={(el) => { if (el) registry.labels[b.id] = el; }}>
+        <div key={b.id} className="label" data-backing ref={(el) => { if (el) registry.labels[b.id] = el; }}>
           <span className="label-name">{b.id}</span>
           <span className="label-val" />
         </div>

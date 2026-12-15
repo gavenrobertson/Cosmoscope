@@ -8,6 +8,8 @@
   pointer-events: none;
 }
 .masthead > * { pointer-events: auto; }
+.masthead { --backing-x: 0px; --backing-y: 0px; }
+.masthead[data-backing]::after { border-width: 0 0 1px; } /* a band, like the ruler's */
 .brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
 .source { display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
 .live-dot { width: 7px; height: 7px; background: var(--accent); }
@@ -43,7 +45,7 @@
 .clock-state { color: var(--ink); }
 .clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
 
-.scale-note { position: absolute; z-index: 1; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-3)); max-width: 36ch; text-align: right; text-transform: none; letter-spacing: 0; }
+.scale-note { --backing-x: var(--space-2); --backing-y: var(--space-2); position: absolute; z-index: 1; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-3)); max-width: 36ch; text-align: right; text-transform: none; letter-spacing: 0; }
 
 /* The Now Ruler. */
 .ruler-wrap {
@@ -87,6 +89,8 @@
   .about-btn { margin-left: var(--space-1); }
   .source-verb { display: none; }
   .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; gap: var(--space-2); }
+  /* Under the masthead the rail's backing is a full-width band, so the two read as one panel. */
+  .rail[data-backing]::after { inset: 0 calc(-1 * var(--inset)) calc(-1 * var(--space-3)); border-width: 0 0 1px; }
   .ph-readouts { display: none; }
   .body-name { font-size: 32px; }
   .ph-photos { display: none; }

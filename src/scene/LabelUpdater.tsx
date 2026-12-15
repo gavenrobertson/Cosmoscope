@@ -4,6 +4,7 @@ import { readout } from "../lib/astro";
 import type { BodyId } from "../lib/astro";
 import { kmShort } from "../lib/format";
 import { displayTime, getState } from "../state/store";
+import { LOOKS } from "./looks";
 import { registry } from "./registry";
 
 // Overlay regions labels must not cover. Selectors match data-obstacle attributes.
@@ -11,6 +12,8 @@ const OBSTACLES = "[data-obstacle]";
 const PRIORITY: BodyId[] = ["Sun", "Earth", "Mars", "Jupiter", "Saturn", "Venus", "Mercury", "Uranus", "Neptune"];
 const tmp = new THREE.Vector3();
 const up = new THREE.Vector3();
+const ringU = new THREE.Vector3(), ringV = new THREE.Vector3(), ringP = new THREE.Vector3();
+const RING_STEPS = 96;
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -78,6 +81,48 @@ export function LabelUpdater() {
       el.style.transform = show ? `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)` : "translate(0, 0)";
       if (show) placed.push(box);
     }
+
+    // Backing (DESIGN.md, --bg-raised): UI gets a solid panel only while the selected body's disk,
+    // or Saturn's ring, is behind it. Ring points are sampled where they land on screen, so a ring
+    // seen edge-on doesn't back UI over empty sky.
+    const backed = document.querySelectorAll<HTMLElement>("[data-backing]");
+    let disk: { x: number; y: number; r: number } | null = null;
+    const ring: { x: number; y: number }[] = [];
+    if (sel) {
+      const s = project(sel.group.position);
+      // The silhouette subtends asin(r/d), wider than a point one radius off-center (atan) when close.
+      const d = camera.position.distanceTo(sel.group.position);
+      const alpha = Math.asin(Math.min(1, sel.radius / d));
+      const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
+      const r = d <= sel.radius ? Infinity : (Math.tan(alpha) / Math.tan(fov)) * (H / 2);
+      if (!s.behind) disk = { x: s.x, y: s.y, r: r * (selected === "Sun" ? 1.2 : 1.03) };
+      const rr = LOOKS[selected].ring;
+      if (rr) {
+        ringU.set(1, 0, 0).cross(sel.pole);
+        if (ringU.lengthSq() < 1e-6) ringU.set(0, 0, 1).cross(sel.pole);
+        ringU.normalize();
+        ringV.crossVectors(sel.pole, ringU).normalize();
+        for (const k of [rr[0], (rr[0] + rr[1]) / 2, rr[1]]) {
+          for (let i = 0; i < RING_STEPS; i++) {
+            const a = (i / RING_STEPS) * Math.PI * 2, d = k * sel.radius;
+            ringP.copy(sel.group.position).addScaledVector(ringU, Math.cos(a) * d).addScaledVector(ringV, Math.sin(a) * d);
+            const q = project(ringP);
+            if (!q.behind) ring.push(q);
+          }
+        }
+      }
+    }
+    const M = 8; // px of sky kept between a planet and unbacked text
+    backed.forEach((el) => {
+      let on = false;
+      if (disk && el.style.visibility !== "hidden") {
+        const b = el.getBoundingClientRect();
+        const x0 = b.left - hostRect.left - M, y0 = b.top - hostRect.top - M, x1 = x0 + b.width + 2 * M, y1 = y0 + b.height + 2 * M;
+        const cx = Math.min(Math.max(disk.x, x0), x1), cy = Math.min(Math.max(disk.y, y0), y1);
+        on = Math.hypot(cx - disk.x, cy - disk.y) < disk.r || ring.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
+      }
+      el.classList.toggle("is-backed", on);
+    });
   }, 2);
   return null;
 }
