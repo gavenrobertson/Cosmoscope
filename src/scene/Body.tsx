@@ -4,8 +4,8 @@ import * as THREE from "three";
 import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
 import { displayTime } from "../state/store";
 import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
-import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, bindSpace, setNormalMap } from "./shaders";
-import { motionTime, CLOUD_DRIFT } from "./motion";
+import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
+import { cloudDrift, motion } from "./motion";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
@@ -67,6 +67,7 @@ function buildBody(def: BodyDef, maps: Overview) {
     minnaert: look.minnaert,
     lunar: look.lunar,
     haze: look.haze,
+    flow: look.flow,
     ring: ringR && maps.ring ? { inner: ringR[0], outer: ringR[1], map: maps.ring } : undefined,
   });
   const surface = new THREE.Mesh(sphere("overview"), material);
@@ -82,18 +83,34 @@ function buildBody(def: BodyDef, maps: Overview) {
     bindSpace(clouds, cm);
     spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
   }
+  let glowScale = 1.03;
   if (look.shading === "sun") {
     const CORONA = 4; // the quad's half-width, in Sun radii
-    const corona = new THREE.Mesh(new THREE.PlaneGeometry(2 * CORONA * def.radius, 2 * CORONA * def.radius), coronaMaterial(CORONA));
-    // Always faces the camera. The group it sits in never rotates, so the camera's turn is the quad's.
-    // Close up, the flames hug the limb so the sky stays dark behind the readouts.
-    const at = new THREE.Vector3();
-    const fall = (corona.material as THREE.ShaderMaterial).uniforms.uFall;
+    const cm = coronaMaterial(CORONA);
+    const corona = new THREE.Mesh(new THREE.PlaneGeometry(2 * CORONA * def.radius, 2 * CORONA * def.radius), cm);
+    const pole = poleToScene(look.pole);
+    const cam = new THREE.Vector3(), sun = new THREE.Vector3(), scale = new THREE.Vector3(), p = new THREE.Vector3();
+    const facing = new THREE.Quaternion();
     corona.onBeforeRender = (_r, _s, camera) => {
-      corona.quaternion.copy(camera.quaternion);
+      // Square to the line of sight, so the visible edge is a circle in the quad's plane.
+      camera.getWorldPosition(cam);
+      corona.lookAt(cam);
       corona.updateMatrixWorld();
-      const d = camera.getWorldPosition(at).distanceTo(corona.getWorldPosition(new THREE.Vector3())) / corona.getWorldScale(new THREE.Vector3()).x / def.radius;
-      fall.value = THREE.MathUtils.lerp(8, 3.4, THREE.MathUtils.smoothstep(d, 4, 16));
+      corona.getWorldPosition(sun);
+      const d = cam.distanceTo(sun) / (corona.getWorldScale(scale).x * def.radius); // in Sun radii
+      // From d radii away the visible edge lies past 1 in the plane through the centre.
+      const limb = d > 1.01 ? d / Math.sqrt(d * d - 1) : 7;
+      // Close up, the flames hug the limb so the sky stays dark behind the readouts.
+      const fall = THREE.MathUtils.lerp(8, 3.4, THREE.MathUtils.smoothstep(d, 4, 16));
+      // Exposure: a camera stops down close to the Sun, so the surface keeps its contrast instead of
+      // clipping to white; from about 10 radii out it's at full brightness and blooms.
+      material.uniforms.uSun.value = THREE.MathUtils.lerp(1.3, 2.4, THREE.MathUtils.smoothstep(d, 1.5, 10));
+      cm.uniforms.uLimb.value = limb;
+      cm.uniforms.uFall.value = fall;
+      // The pole in the quad's own axes; the group never rotates, so the quad's turn is its world turn.
+      p.copy(pole).applyQuaternion(corona.getWorldQuaternion(facing).invert());
+      cm.uniforms.uPole.value.set(p.x, p.y);
+      glowScale = coronaReach(fall, limb);
     };
     group.add(corona);
   }
@@ -175,13 +192,13 @@ function buildBody(def: BodyDef, maps: Overview) {
   }
 
   let monthTimer = 0;
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   return {
     group,
     radius: def.radius,
     hasRing: !!look.ring,
     pole: poleToScene(look.pole),
     get texWidth() { return texWidth; },
+    get glowScale() { return glowScale; },
     setLevel(next: DetailLevel) {
       if (next === level) return;
       level = next;
@@ -199,11 +216,11 @@ function buildBody(def: BodyDef, maps: Overview) {
           clearTimeout(monthTimer);
           monthTimer = window.setTimeout(() => void refresh(), 250);
         }
-      } else if (!reduceMotion) {
+      } else if (!motion.reduced) {
         spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
       }
       if (clouds) {
-        const drift = motionTime.value * CLOUD_DRIFT;
+        const drift = cloudDrift();
         clouds.rotation.y = drift;
         material.uniforms.uCloudShift.value = drift / (2 * Math.PI);
       }

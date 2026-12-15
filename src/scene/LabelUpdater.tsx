@@ -159,7 +159,7 @@ export function LabelUpdater() {
       const alpha = Math.asin(Math.min(1, h.radius / d));
       const r = d <= h.radius ? Infinity : (Math.tan(alpha) / Math.tan(fov)) * (H / 2);
       // A body a few pixels across doesn't hurt legibility, and backing for it would flicker as time scrubs.
-      if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * (id === "Sun" ? 1.2 : 1.03) });
+      if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * h.glowScale });
       const rr = LOOKS[id].ring;
       if (rr) ringPoints(h, [rr[0], (rr[0] + rr[1]) / 2, rr[1]], RING_STEPS, (q) => ring.push(q));
     }

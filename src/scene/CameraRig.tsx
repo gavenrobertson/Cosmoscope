@@ -5,6 +5,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { tokenNumber } from "../lib/oklch";
 import { getState } from "../state/store";
 import { LOOKS } from "./looks";
+import { motion } from "./motion";
 import { registry } from "./registry";
 import { sharpDistance } from "./textures";
 
@@ -55,7 +56,6 @@ export function CameraRig() {
   const flight = useRef<Flight | null>(null);
   const following = useRef(false);
   const lastFlight = useRef(-1);
-  const reduceMotion = useRef(matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   useEffect(() => { registry.camera = camera; }, [camera]);
 
@@ -72,7 +72,7 @@ export function CameraRig() {
     following.current = follow;
     lastSun.current = null;
     const toP = toT.clone().add(offset);
-    if (instant || reduceMotion.current) {
+    if (instant || motion.reduced) {
       controls.target.copy(toT);
       camera.position.copy(toP);
       flight.current = null;

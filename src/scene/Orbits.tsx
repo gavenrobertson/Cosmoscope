@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { BODIES, DAY, scenePos } from "../lib/astro";
 import { tokenColor } from "../lib/oklch";
 import { displayTime } from "../state/store";
+import { motion } from "./motion";
 import { registry } from "./registry";
 
 const TICK_DAYS = 30;
@@ -25,7 +26,6 @@ export function Orbits() {
     });
     return { group, items, orbitMat, tickMat };
   }, []);
-  const reduceMotion = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
   const lastDay = useRef<number | null>(null);
   useFrame(({ camera }) => {
@@ -56,7 +56,7 @@ export function Orbits() {
       orbit.visible = ticks.visible = !near;
       closeUp ||= near;
     }
-    const k = reduceMotion ? 1 : 0.08;
+    const k = motion.reduced ? 1 : 0.08;
     orbitMat.opacity += ((closeUp ? 0.12 : 0.55) - orbitMat.opacity) * k;
     tickMat.opacity += ((closeUp ? 0.2 : 0.9) - tickMat.opacity) * k;
   });

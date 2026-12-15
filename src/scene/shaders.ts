@@ -2,7 +2,7 @@
 // space, with the Sun far enough away that its rays are parallel across the body.
 // Output is linear HDR; OutputPass applies ACES and sRGB.
 import * as THREE from "three";
-import { motionTime } from "./motion";
+import { motionPhase, motionTime } from "./motion";
 
 export type Shading = "lambert" | "rocky" | "giant" | "earth" | "sun";
 
@@ -16,6 +16,8 @@ export interface PlanetOptions {
   /** Saturn: ring radii, in the body's units, and the ring texture, for its shadow on the globe. */
   ring?: { inner: number; outer: number; map: THREE.Texture };
   haze?: [number, number, number];
+  /** Jupiter: the bands churn slowly (docs/plans/arrival-and-life.md). */
+  flow?: boolean;
 }
 
 const SUN = 1.02; // irradiance at the body; matches the previous point light (3.2 / π)
@@ -30,9 +32,11 @@ const common = /* glsl */ `
 
 // Gradient noise, fractal sums of it, and cellular (Worley) noise with cells that wander over time.
 const noise = /* glsl */ `
+  // Hoskins' hash: no sin(), so it stays clean on mobile GPUs however far the clock runs.
   vec3 hash3(vec3 p) {
-    p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-    return fract(sin(p) * 43758.5453123);
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
   }
   float gnoise(vec3 p) {
     vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -51,7 +55,14 @@ const noise = /* glsl */ `
     for (int k = 0; k < 4; k++) { s += a * gnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
     return s;
   }
+  // Earth's clouds change shape as they drift: their map is nudged by slowly changing noise.
+  // n is a direction in the cloud deck's own frame.
+  vec2 cloudWarp(vec3 n, float t) {
+    vec3 p = n * 5.0;
+    return vec2(gnoise(p + vec3(0.0, 0.0, t * 0.02)), gnoise(p * 1.3 + vec3(4.0, 7.0, t * 0.015))) * vec2(0.004, 0.0025);
+  }
   // Distances to the nearest and second-nearest cell centre; centres orbit their home spot over time.
+  // t is a phase in radians, kept within one turn on the CPU so sin() never sees a large number.
   vec2 worley(vec3 p, float t) {
     vec3 i = floor(p), f = fract(p);
     float d1 = 8.0, d2 = 8.0;
@@ -91,6 +102,9 @@ const fragment = /* glsl */ `
     uniform sampler2D uOcean;
     uniform float uHasOcean;
     uniform float uCloudShift; // the cloud deck's drift east, as a fraction of a turn
+  #endif
+  #ifdef SUN
+    uniform vec2 uCellPhase; // the two cell layers' phases, in radians, each within one turn
   #endif
   #ifdef RING_SHADOW
     uniform sampler2D uRing;
@@ -136,23 +150,29 @@ const fragment = /* glsl */ `
     #endif
 
     #if defined(SUN)
-      // A boiling surface: convection cells with dark lanes between them, finer cells inside,
-      // and larger bright patches, all carried on a slowly changing current. The cells are far
-      // larger than real granules (about 1,000 km) and turn over in seconds, not minutes, so
-      // the motion shows. Detail smaller than a pixel fades out instead of sparkling.
+      // A boiling surface: convection cells with dark lanes between them and finer cells inside,
+      // carried on a slowly changing current. The cells are far larger than real granules (about
+      // 1,000 km) and turn over in seconds, not minutes, so the motion shows. The texture is
+      // strongest at the disk's centre and gone at the limb, where the surface is seen edge-on.
+      // A layer smaller than a pixel fades out instead of sparkling, and isn't computed at all.
       vec3 q = n * 3.0 + vec3(0.0, 0.0, uTime * 0.02);
-      vec3 warp = vec3(fbm(q), fbm(q + 5.2), fbm(q + 9.7));
+      vec3 warp = vec3(gnoise(q), gnoise(q + 5.2), gnoise(q + 9.7));
       float px = length(fwidth(n));
-      vec2 w1 = worley(n * 14.0 + warp * 1.5, uTime * 0.7);
-      vec2 w2 = worley(n * 42.0 + warp * 3.0, uTime * 1.2);
-      float cells = smoothstep(0.0, 0.55, w1.y - w1.x) * (1.0 - smoothstep(0.25, 0.9, px * 14.0));
-      float fine = smoothstep(0.0, 0.5, w2.y - w2.x) * (1.0 - smoothstep(0.25, 0.9, px * 42.0));
-      float patches = fbm(n * 6.0 + warp + uTime * 0.03);
-      float surface = 0.66 + 0.2 * cells + 0.08 * fine + 0.22 * patches;
-      // Limb darkening (Eddington) and a warmer limb.
+      float f1 = 1.0 - smoothstep(0.25, 0.9, px * 20.0);
+      float f2 = 1.0 - smoothstep(0.25, 0.9, px * 56.0);
+      float cells = 0.0, fine = 0.0;
+      if (f1 > 0.0) { vec2 w = worley(n * 20.0 + warp * 1.5, uCellPhase.x); cells = (smoothstep(0.0, 0.5, w.y - w.x) - 0.5) * f1; }
+      if (f2 > 0.0) { vec2 w = worley(n * 56.0 + warp * 3.0, uCellPhase.y); fine = (smoothstep(0.0, 0.45, w.y - w.x) - 0.5) * f2; }
+      float patches = gnoise(n * 5.0 + warp + uTime * 0.03);
+      float surface = 1.0 + mu * (0.34 * cells + 0.12 * fine + 0.08 * patches);
+      // The map keeps only a faint trace of its large-scale mottling: its colour and bright
+      // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot.
+      float m = clamp(dot(albedo, vec3(0.2126, 0.7152, 0.0722)) / 0.40, 0.5, 1.6);
+      vec3 photosphere = vec3(0.92, 0.3, 0.05) * (1.0 + 0.3 * (m - 1.0));
+      // Limb darkening (Eddington); yellow-white at the centre, orange toward the limb.
       float limb = 0.4 + 0.6 * mu;
-      vec3 tint = mix(vec3(1.0, 0.62, 0.38), vec3(1.0), pow(mu, 0.35));
-      gl_FragColor = vec4(albedo * surface * limb * tint * uSun, 1.0);
+      vec3 tint = mix(vec3(1.0, 0.6, 0.36), vec3(1.0, 0.9, 0.78), pow(mu, 0.5));
+      gl_FragColor = vec4(photosphere * surface * limb * tint * uSun, 1.0);
       return;
     #endif
 
@@ -186,7 +206,9 @@ const fragment = /* glsl */ `
       float h = 0.006 / max(mu0g, 0.2);
       float cosLat = max(length(n.xz), 0.05);
       vec2 toSun = vec2(dot(L, T) / (6.2832 * cosLat), dot(L, B) / 3.1416) * h;
-      vec2 cuv = vUv + toSun - vec2(uCloudShift, 0.0);
+      // The same nudge the cloud deck gets, at this point's place in the deck's own frame.
+      float ca = uCloudShift * 6.2832, cc = cos(ca), cs = sin(ca);
+      vec2 cuv = vUv + toSun - vec2(uCloudShift, 0.0) + cloudWarp(vec3(cc * n.x - cs * n.z, n.y, cs * n.x + cc * n.z), uTime);
       float cloud = textureGrad(uClouds, vec2(fract(cuv.x), clamp(cuv.y, 0.0, 1.0)), dFdx(vUv), dFdy(vUv)).r;
       color *= 1.0 - 0.5 * cloud * terminator;
 
@@ -229,7 +251,8 @@ export function bindSpace(mesh: THREE.Object3D, material: THREE.ShaderMaterial) 
 export function planetMaterial(o: PlanetOptions) {
   const defines: Record<string, string> = {};
   if (o.shading === "rocky") defines.ROCKY = "";
-  if (o.shading === "giant") defines.GIANT = defines.FLOW = "";
+  if (o.shading === "giant") defines.GIANT = "";
+  if (o.flow) defines.FLOW = "";
   if (o.shading === "earth") defines.EARTH = "";
   if (o.shading === "sun") defines.SUN = "";
   if (o.ring) defines.RING_SHADOW = "";
@@ -247,6 +270,7 @@ export function planetMaterial(o: PlanetOptions) {
       uHasOcean: { value: 0 },
       uCloudShift: { value: 0 },
       uTime: motionTime,
+      uCellPhase: motionPhase,
       uRing: { value: o.ring?.map ?? null },
       uRingRadii: { value: new THREE.Vector2(o.ring?.inner ?? 0, o.ring?.outer ?? 1) },
       uAmbient: { value: o.shading === "sun" ? 0 : AMBIENT },
@@ -272,15 +296,18 @@ export function setNormalMap(m: THREE.ShaderMaterial, tex: THREE.Texture | null,
 /** Earth's cloud deck: lit by the Sun, dark at night (so it hides the city lights under it). */
 export function cloudMaterial(map: THREE.Texture) {
   return new THREE.ShaderMaterial({
-    uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) }, uCamera: { value: new THREE.Vector3() }, uMap: { value: map } },
+    uniforms: { uLight: { value: new THREE.Vector3(1, 0, 0) }, uCamera: { value: new THREE.Vector3() }, uMap: { value: map }, uTime: motionTime },
     vertexShader: vertex,
     fragmentShader: /* glsl */ `
       ${common}
+      ${noise}
       uniform sampler2D uMap;
+      uniform float uTime;
       void main() {
         vec3 n = normalize(vPos);
         float mu0 = dot(n, uLight);
-        float c = texture2D(uMap, vUv).r;
+        vec2 uv = vUv + cloudWarp(n, uTime);
+        float c = textureGrad(uMap, vec2(fract(uv.x), clamp(uv.y, 0.0, 1.0)), dFdx(vUv), dFdy(vUv)).r;
         float lit = max(mu0, 0.0) * ${SUN.toFixed(2)} + 0.01;
         // Thin cloud fades out toward the limb less than thick cloud.
         gl_FragColor = vec4(vec3(0.96, 0.97, 1.0) * lit, smoothstep(0.03, 0.85, c));
@@ -352,10 +379,17 @@ export function atmosphereMaterial(color: [number, number, number], strength: nu
         float lit = smoothstep(-0.18, 0.2, day);
         float dusk = smoothstep(-0.15, 0.0, day) * (1.0 - smoothstep(0.0, 0.18, day));
         vec3 c = mix(uColor, vec3(1.0, 0.5, 0.28), dusk * 0.55);
-        // Backlit: with the Sun behind the planet, the air scatters light forward and the whole
-        // limb lights up, night side included.
+        // Backlit: with the Sun behind the planet, the air scatters light forward into a thin
+        // ring, reddened by the long path through it and brightest on the side the light comes
+        // from. Exactly behind, the ring is even all the way round.
         float behind = pow(max(-dot(V, uLight), 0.0), 6.0);
-        gl_FragColor = vec4(c * rim * (lit + behind * 1.6) * uStrength, 1.0);
+        vec3 nt = n - V * dot(n, V), lt = uLight - V * dot(uLight, V);
+        float ll = length(lt);
+        float toward = max(dot(nt / max(length(nt), 1e-4), lt / max(ll, 1e-4)), 0.0);
+        float side = mix(1.0, 0.15 + 0.85 * toward * toward, smoothstep(0.0, 0.3, ll));
+        float thin = pow(1.0 - x, 8.0) * smoothstep(0.0, 0.12, x);
+        vec3 red = mix(vec3(1.0, 0.45, 0.2), uColor, 0.3);
+        gl_FragColor = vec4((c * rim * lit + red * thin * behind * side * 1.6) * uStrength, 1.0);
       }`,
     blending: THREE.AdditiveBlending,
     transparent: true,
@@ -364,33 +398,56 @@ export function atmosphereMaterial(color: [number, number, number], strength: nu
 }
 
 /**
- * The Sun's corona: a camera-facing glow around the disk with streamers that drift and change
- * shape. HDR near the limb, so it blooms. The disk in front hides the middle of the quad.
- * size = the quad's half-width in Sun radii.
+ * The corona: a camera-facing quad through the Sun's centre. A few broad streamers reach out
+ * along the Sun's equator and short faint plumes rise at the poles, as in eclipse photos; they
+ * turn slowly. uLimb is where the visible edge falls in the quad's plane (past 1 when close);
+ * uPole is the Sun's pole in the quad's plane (short when it points at the camera); uFall sets
+ * how fast the glow fades, steeper close up so the sky behind the UI stays dark. size = the quad's
+ * half-width in Sun radii. The disk in front hides the middle of the quad.
  */
 export function coronaMaterial(size: number) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: motionTime, uSize: { value: size }, uFall: { value: 3.4 } },
+    uniforms: {
+      uTime: motionTime,
+      uSize: { value: size },
+      uFall: { value: 3.4 },
+      uLimb: { value: 1 },
+      uPole: { value: new THREE.Vector2(0, 1) },
+    },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       ${noise}
       uniform float uTime;
       uniform float uSize;
-      uniform float uFall; // how fast the glow fades with distance from the limb
+      uniform float uFall;
+      uniform float uLimb;
+      uniform vec2 uPole;
       varying vec2 vUv;
       void main() {
         vec2 c = vUv * 2.0 - 1.0;
         float r = length(c) * uSize; // in Sun radii
-        float a = atan(c.y, c.x);
-        vec2 dir = vec2(cos(a), sin(a));
-        float streamers = 0.55 + 0.45 * gnoise(vec3(dir * 2.5, uTime * 0.05))
-                        + 0.3 * gnoise(vec3(dir * 8.0, r * 0.7 - uTime * 0.09));
-        float glow = exp(-(r - 1.0) * uFall) * smoothstep(0.97, 1.03, r);
-        vec3 col = vec3(1.0, 0.66, 0.4) * glow * max(streamers, 0.0) * 0.85; // the bloom pass adds the soft glow
+        vec2 dir = c / max(length(c), 1e-4);
+        float pl = length(uPole);
+        float eq = 1.0 - abs(dot(dir, pl > 1e-3 ? uPole / pl : vec2(0.0, 1.0)));
+        eq = mix(1.0, eq * eq, min(pl, 1.0)); // with the pole toward the camera, every direction is equatorial
+        float streamer = 0.5 + 0.5 * gnoise(vec3(dir * 2.2, uTime * 0.03)); // a few broad ones
+        float plume = 0.6 + 0.4 * gnoise(vec3(dir * 14.0, uTime * 0.02));
+        float reach = eq * streamer;
+        float s = r - uLimb;
+        float glow = exp(-s * uFall * mix(1.8, 0.55, reach)) * smoothstep(-0.03, 0.03, s);
+        float b = glow * (0.35 + 0.65 * reach + 0.25 * (1.0 - eq) * plume);
+        vec3 col = vec3(1.0, 0.62, 0.32) * b * 0.75; // the bloom pass adds the soft glow
         gl_FragColor = vec4(col * (1.0 - smoothstep(uSize * 0.8, uSize, r)), 1.0);
       }`,
     blending: THREE.AdditiveBlending,
     transparent: true,
     depthWrite: false,
   });
+}
+
+/** How far the corona's glow reaches, in multiples of the visible disk's radius, for the label backing. */
+export function coronaReach(fall: number, limb: number) {
+  // Brightest streamer (0.75 at the limb, falloff 0.55 x uFall) down to 0.04, about where 11 px
+  // text in --ink-soft still clears 4.5:1 against it.
+  return (limb + Math.log(0.75 / 0.04) / (fall * 0.55)) / limb;
 }

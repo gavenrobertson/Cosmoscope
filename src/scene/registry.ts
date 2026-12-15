@@ -12,6 +12,8 @@ export interface BodyHandle {
   pole: THREE.Vector3;
   /** Width in texels of the color map showing now (sets how close the camera may go). */
   readonly texWidth: number;
+  /** How far past the disk its glow reaches, as a multiple of the disk's radius on screen (the Sun's corona). */
+  readonly glowScale: number;
   setLevel(level: DetailLevel): void;
   setTime(date: Date): void;
 }

@@ -23,6 +23,8 @@ export interface Look {
   ring?: [number, number];
   /** Air shell: color, strength, and its radius in body radii (thin air, thin shell). */
   atmo?: { color: [number, number, number]; strength: number; scale: number };
+  /** The bands churn slowly (Jupiter; Saturn's are too soft to show it). */
+  flow?: boolean;
 }
 
 export const LOOKS: Record<BodyId, Look> = {
@@ -40,7 +42,7 @@ export const LOOKS: Record<BodyId, Look> = {
     pole: [317.68, 52.89], rot: 24.623, shading: "rocky", lunar: 0.55, normal: 1, haze: [0.3, 0.2, 0.14],
     atmo: { color: [1, 0.7, 0.5], strength: 0.18, scale: 1.01 },
   },
-  Jupiter: { pole: [268.06, 64.5], rot: 9.925, shading: "giant", minnaert: 1.15, haze: [0.16, 0.14, 0.12] },
+  Jupiter: { pole: [268.06, 64.5], rot: 9.925, shading: "giant", minnaert: 1.15, haze: [0.16, 0.14, 0.12], flow: true },
   Saturn: { pole: [40.59, 83.54], rot: 10.656, shading: "giant", minnaert: 1.12, haze: [0.18, 0.16, 0.12], ring: [1.24, 2.27] },
   Uranus: {
     pole: [257.31, -15.18], rot: -17.24, shading: "giant", minnaert: 1.2, haze: [0.3, 0.45, 0.48],
