@@ -42,7 +42,8 @@ Every planet, probe and rover sits at its real position for this second, every n
 ## Data sources (checked 2026-12-14)
 | Need | Source | Status |
 |---|---|---|
-| Planet, Sun and spacecraft positions | JPL Horizons API (`ssd.jpl.nasa.gov/api/horizons.api`) | Works, no key |
+| Planet and Sun positions | astronomy-engine (VSOP87), computed in the browser for any time on the ruler | No network, no key |
+| Spacecraft positions | JPL Horizons API (`ssd.jpl.nasa.gov/api/horizons.api`), through the Worker cache | Works, no key |
 | Mars rover raw photos | NASA raw-image feed (`mars.nasa.gov/rss/api/?feed=raw_images`) | Works, no key. Perseverance, current sol |
 | Mars Rover Photos API (api.nasa.gov) | — | **Archived by NASA.** Don't use |
 | Mission and planet photos | NASA Image and Video Library (`images-api.nasa.gov`) | Works, no key |

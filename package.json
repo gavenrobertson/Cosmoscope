@@ -1,0 +1,37 @@
+{
+  "name": "cosmoscope",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5180",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5181",
+    "typecheck": "tsc -b",
+    "textures": "sh scripts/fetch-textures.sh",
+    "shots": "node scripts/screenshot.mjs http://127.0.0.1:5180",
+    "slop": "sh scripts/slop-scan.sh src"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/martian-mono": "^5.3.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "astronomy-engine": "^2.1.19",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@cloudflare/config": "^1.1.1",
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/workers-types": "^5.20261211.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.3",
+    "wrangler": "^4.173.1"
+  }
+}

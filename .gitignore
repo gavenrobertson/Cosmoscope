@@ -4,3 +4,7 @@ screenshots/
 prototype/node_modules/
 prototype/dist/
 prototype/public/textures/
+public/textures/
+.wrangler/
+dist/
+.cloudflare/

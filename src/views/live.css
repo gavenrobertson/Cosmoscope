@@ -1,0 +1,93 @@
+/* Live sky layout: the scene fills the screen; UI sits in fixed regions (DESIGN.md, Layout). */
+.live { position: relative; height: 100svh; min-height: 560px; overflow: hidden; }
+
+.masthead {
+  position: absolute; z-index: 2; inset: 0 0 auto 0;
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-4);
+  height: var(--masthead-h); padding: 0 var(--inset);
+  pointer-events: none;
+}
+.masthead > * { pointer-events: auto; }
+.brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
+.source { display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
+.live-dot { width: 7px; height: 7px; background: var(--accent); }
+.about-btn { margin-left: var(--space-3); color: var(--ink); text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.about-btn:hover { text-decoration-color: var(--ink); }
+
+/* Selected body: right rail. */
+.rail {
+  position: absolute; z-index: 2; right: var(--inset); top: 50%; transform: translateY(-55%);
+  width: var(--rail-w); display: grid; gap: var(--space-3);
+}
+.body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
+.ph-photos { min-height: 96px; }
+.rail-action {
+  justify-self: start; font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.2em;
+  padding: var(--space-2) 0; border-bottom: 1px solid var(--line);
+}
+.rail-action:hover { border-bottom-color: var(--ink); }
+.rail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.rail-actions:empty { display: none; }
+.details-btn { display: none; }
+.body-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.body-list button { font: 400 11px/2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.body-list button:hover, .body-list button[aria-pressed="true"] { color: var(--ink); }
+.body-list button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+
+/* The clock: the biggest thing on screen. Amber only at now. */
+.clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
+.clock-time {
+  font: 300 clamp(84px, 15vw, 236px)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em; margin: var(--space-3) 0 var(--space-2) -0.04em; color: var(--ink);
+}
+.clock-state { color: var(--ink); }
+.clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
+
+.scale-note { position: absolute; z-index: 1; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-3)); max-width: 36ch; text-align: right; text-transform: none; letter-spacing: 0; }
+
+/* The Now Ruler. */
+.ruler-wrap {
+  position: absolute; z-index: 2; inset: auto 0 0 0; height: var(--ruler-h);
+  display: grid; grid-template-columns: 1fr auto auto auto;
+  border-top: 1px solid var(--line); background: var(--bg-raised);
+}
+.ruler { position: relative; touch-action: none; cursor: ew-resize; user-select: none; }
+.ruler canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--ink); }
+.ruler-wrap.is-now .needle { background: var(--accent); }
+.ruler-offset { align-self: center; padding: 0 var(--space-4); min-width: 13ch; text-align: right; }
+.ruler-btn {
+  padding: 0 var(--space-5); border-left: 1px solid var(--line);
+  font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.3em; color: var(--ink);
+}
+.ruler-btn:hover { color: var(--ink-soft); }
+.ruler-wrap.is-now .now-btn { color: var(--accent); }
+
+/* Sheets: right side on tablet and desktop, bottom on phones. */
+.sheet {
+  position: absolute; z-index: 3; top: var(--masthead-h); right: 0; bottom: var(--ruler-h); width: 360px;
+  background: var(--bg-raised); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+}
+.sheet-head { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--line); }
+.sheet-title { font: 500 28px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
+.sheet-close { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sheet-body { overflow: auto; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-3); }
+
+@media (max-width: 767px) {
+  .brand { font-size: 11px; letter-spacing: 0.28em; }
+  .source-name { display: none; }
+  .about-btn { margin-left: var(--space-1); }
+  .source-verb { display: none; }
+  .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; gap: var(--space-2); }
+  .ph-readouts { display: none; }
+  .body-name { font-size: 32px; }
+  .ph-photos { display: none; }
+  .details-btn { display: inline-block; }
+  .body-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
+  .clock-time { font-size: 23vw; }
+  .ruler-offset, .scale-note { display: none; }
+  .ruler-btn { padding: 0 var(--space-3); letter-spacing: 0.2em; }
+  .sheet { inset: auto 0 var(--ruler-h) 0; width: auto; max-height: 70svh; border-left: 0; border-top: 1px solid var(--line); }
+}

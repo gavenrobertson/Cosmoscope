@@ -1,9 +1,9 @@
 #!/bin/sh
-# Downloads the prototype's planet textures into public/textures (not committed).
+# Downloads the planet textures into public/textures (not committed).
 # Source: Solar System Scope, https://www.solarsystemscope.com/textures/ (CC BY 4.0,
 # based on NASA data). Credit required wherever they're shown.
 set -e
-cd "$(dirname "$0")/public/textures" 2>/dev/null || { mkdir -p "$(dirname "$0")/public/textures"; cd "$(dirname "$0")/public/textures"; }
+mkdir -p "$(dirname "$0")/../public/textures" && cd "$(dirname "$0")/../public/textures"
 BASE=https://www.solarsystemscope.com/textures/download
 for f in 2k_sun.jpg 2k_mercury.jpg 2k_venus_atmosphere.jpg 2k_earth_daymap.jpg 2k_earth_nightmap.jpg \
          2k_earth_clouds.jpg 2k_mars.jpg 2k_jupiter.jpg 2k_saturn.jpg 2k_saturn_ring_alpha.png \

@@ -1,0 +1,19 @@
+/* Mars surface v0: same grammar as the live sky. Terrain behind; sol clock bottom-left; photo strip as the ruler. */
+.mars { --strip-h: 120px; }
+.mars-terrain { position: absolute; inset: var(--space-2); place-content: center; justify-items: center; text-align: center; }
+.mars-terrain .ph-note { max-width: 60ch; }
+.back-link { position: absolute; z-index: 2; top: var(--masthead-h); left: var(--inset); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.mars .rail { background: var(--bg); }
+.ph-photo { min-height: 200px; }
+.mars .clock { bottom: calc(var(--strip-h) + var(--space-4)); }
+.ph-sol { min-height: 160px; width: min(520px, 60vw); background: var(--bg); }
+.mars .ruler-wrap { height: var(--strip-h); display: block; padding: var(--space-2) var(--inset); }
+.ph-strip { height: 100%; }
+
+@media (max-width: 767px) {
+  .mars { --strip-h: 96px; }
+  .mars .rail { top: calc(var(--masthead-h) + var(--space-5)); }
+  .ph-photo { min-height: 140px; }
+  .ph-sol { width: auto; min-height: 120px; }
+  .mars .clock { right: var(--inset); }
+}

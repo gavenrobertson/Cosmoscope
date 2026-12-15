@@ -38,6 +38,7 @@
   --space-5: 32px; --space-6: 52px; --space-7: 84px;
 
   --ruler-h:    64px;   /* 56px under 768px */
+  --masthead-h: 64px;   /* 48px under 768px; sheets start below it */
   --rail-w:     280px;  /* selected-body rail, 768px and up */
 
   --radius-none: 0;

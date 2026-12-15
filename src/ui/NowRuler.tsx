@@ -1,0 +1,95 @@
+import { useEffect, useRef } from "react";
+import { DAY } from "../lib/astro";
+import { MONTHS, offsetText } from "../lib/format";
+import { cssToken } from "../lib/oklch";
+import { getState, setOffset, setState, subscribe, useStore } from "../state/store";
+
+/** The signature control: one tick per day. Drag to move time; NOW snaps back. */
+export function NowRuler() {
+  const ruler = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const offset = useStore((s) => s.offsetMs);
+  const isNow = offset === 0;
+
+  useEffect(() => {
+    const el = ruler.current!, cv = canvas.current!, ctx = cv.getContext("2d")!;
+    const ppd = () => (innerWidth >= 768 ? 6 : 5);
+    const draw = () => {
+      const dpr = Math.min(devicePixelRatio, 2), w = el.clientWidth, h = el.clientHeight;
+      if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const center = Date.now() + getState().offsetMs, half = w / 2 / ppd() + 1;
+      const start = Math.floor(center / DAY - half), today = Math.floor(Date.now() / DAY);
+      const ink = cssToken("--ink"), faint = cssToken("--ink-faint"), accent = cssToken("--accent");
+      ctx.font = `11px ${cssToken("--font-mono")}`;
+      ctx.textBaseline = "top";
+      for (let d = start; d <= start + half * 2 + 1; d++) {
+        const x = Math.round(w / 2 + ((d * DAY - center) / DAY) * ppd());
+        const date = new Date(d * DAY), first = date.getUTCDate() === 1, isToday = d === today;
+        const len = isToday ? h * 0.62 : first ? h * 0.5 : h * 0.22;
+        ctx.fillStyle = isToday ? accent : first ? ink : faint;
+        ctx.fillRect(x, h - len, isToday ? 2 : 1, len);
+        if (first) {
+          const label = (date.getUTCMonth() === 0 ? `${MONTHS[0]} ${date.getUTCFullYear()}` : MONTHS[date.getUTCMonth()]).toUpperCase();
+          if (x + 4 + ctx.measureText(label).width > w - 4) continue;
+          ctx.fillStyle = ink;
+          ctx.fillText(label, x + 4, 6);
+        }
+      }
+    };
+    draw();
+    const unsub = subscribe(draw);
+    const ro = new ResizeObserver(draw);
+    ro.observe(el);
+    const tick = window.setInterval(draw, 60000);
+    document.fonts.ready.then(draw);
+
+    let drag: { x: number; start: number } | null = null;
+    const down = (e: PointerEvent) => { drag = { x: e.clientX, start: getState().offsetMs }; el.setPointerCapture(e.pointerId); };
+    const move = (e: PointerEvent) => { if (drag) setOffset(drag.start - ((e.clientX - drag.x) / ppd()) * DAY); };
+    const up = () => (drag = null);
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    return () => {
+      unsub(); ro.disconnect(); window.clearInterval(tick);
+      el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+    };
+  }, []);
+
+  function onKey(e: React.KeyboardEvent) {
+    const o = getState().offsetMs, step = e.shiftKey ? 30 : 1;
+    const map: Record<string, number> = {
+      ArrowRight: o + step * DAY, ArrowLeft: o - step * DAY, PageUp: o + 365 * DAY, PageDown: o - 365 * DAY, Home: 0,
+    };
+    if (!(e.key in map)) return;
+    e.preventDefault();
+    setOffset(map[e.key]);
+  }
+
+  return (
+    <section className={`ruler-wrap reveal${isNow ? " is-now" : ""}`} style={{ ["--i" as string]: 3 }} aria-label="Now Ruler" data-obstacle>
+      <div
+        ref={ruler}
+        className="ruler"
+        role="slider"
+        tabIndex={0}
+        aria-label="Time offset from now. Arrow keys move one day, Shift for 30 days, Home returns to now."
+        aria-valuemin={-36500}
+        aria-valuemax={36500}
+        aria-valuenow={Math.round(offset / DAY)}
+        aria-valuetext={offsetText(offset)}
+        onKeyDown={onKey}
+      >
+        <canvas ref={canvas} />
+        <span className="needle" aria-hidden="true" />
+      </div>
+      <p className="ruler-offset label-mono" aria-hidden="true">{isNow ? "" : offsetText(offset)}</p>
+      <button type="button" className="ruler-btn" onClick={() => setState({ sheet: "layers" })}>Layers</button>
+      <button type="button" className="ruler-btn now-btn" onClick={() => setOffset(0)}>Now</button>
+    </section>
+  );
+}

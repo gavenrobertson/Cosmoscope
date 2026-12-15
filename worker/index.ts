@@ -1,0 +1,15 @@
+// API Worker. v0: health check only. Planned routes (see docs/brief.md, Data sources):
+//   /api/horizons  JPL Horizons spacecraft positions, cached
+//   /api/mars/raw  NASA raw-image feed (Perseverance), cached per sol
+//   /api/images    NASA Image and Video Library search, cached
+// The NASA API key will live in a Worker secret, never in the client.
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/health") {
+      return Response.json({ ok: true, time: new Date().toISOString() });
+    }
+    return Response.json({ error: "Not found" }, { status: 404 });
+  },
+} satisfies ExportedHandler;
