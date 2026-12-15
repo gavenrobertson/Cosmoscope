@@ -56,6 +56,7 @@ Built in four steps, one at a time, each screenshotted and reviewed before the n
 - Credits sheet: one line per sound
 
 ## Decided
+- **Step 1 built (2026-12-15):** Sun boiling surface and corona streamers, Earth cloud drift with moving cloud shadows, gas-giant band churn, backlit atmosphere rims, one shared motion clock frozen under reduced motion. Changed from the plan: the bands churn with noise rather than shear by latitude; no lens flare (the corona and bloom carry the Sun, and a flare would add a UI-like shape over the scene). Sun glint on oceans was already there. The About sheet notes that surface motion is sped up.
 - **Sound (owner, 2026-12-15):** designed effects, tried first and kept after the owner listened (2026-12-15). NASA recordings are no longer planned. Built first, ahead of steps 1–3: synthesized in the browser with Web Audio, so there are no files to license and nothing extra to download. Each loop takes 0.2–6.5 s to generate in the cloud test browser, only once sound is on and only for the bodies visited.
 
 ## Risks / open questions

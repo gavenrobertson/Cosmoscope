@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
 import { displayTime } from "../state/store";
 import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
-import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, bindSpace, setNormalMap } from "./shaders";
+import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, bindSpace, setNormalMap } from "./shaders";
+import { motionTime, CLOUD_DRIFT } from "./motion";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
@@ -79,7 +80,22 @@ function buildBody(def: BodyDef, maps: Overview) {
     const cm = cloudMaterial(maps.clouds);
     clouds = new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS.overview), cm);
     bindSpace(clouds, cm);
-    spin.add(clouds); // fixed to the ground: the cloud map is a snapshot, not live weather
+    spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
+  }
+  if (look.shading === "sun") {
+    const CORONA = 4; // the quad's half-width, in Sun radii
+    const corona = new THREE.Mesh(new THREE.PlaneGeometry(2 * CORONA * def.radius, 2 * CORONA * def.radius), coronaMaterial(CORONA));
+    // Always faces the camera. The group it sits in never rotates, so the camera's turn is the quad's.
+    // Close up, the flames hug the limb so the sky stays dark behind the readouts.
+    const at = new THREE.Vector3();
+    const fall = (corona.material as THREE.ShaderMaterial).uniforms.uFall;
+    corona.onBeforeRender = (_r, _s, camera) => {
+      corona.quaternion.copy(camera.quaternion);
+      corona.updateMatrixWorld();
+      const d = camera.getWorldPosition(at).distanceTo(corona.getWorldPosition(new THREE.Vector3())) / corona.getWorldScale(new THREE.Vector3()).x / def.radius;
+      fall.value = THREE.MathUtils.lerp(8, 3.4, THREE.MathUtils.smoothstep(d, 4, 16));
+    };
+    group.add(corona);
   }
   if (look.atmo) {
     const am = atmosphereMaterial(look.atmo.color, look.atmo.strength);
@@ -185,6 +201,11 @@ function buildBody(def: BodyDef, maps: Overview) {
         }
       } else if (!reduceMotion) {
         spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
+      }
+      if (clouds) {
+        const drift = motionTime.value * CLOUD_DRIFT;
+        clouds.rotation.y = drift;
+        material.uniforms.uCloudShift.value = drift / (2 * Math.PI);
       }
     },
   };

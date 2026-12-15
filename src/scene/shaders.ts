@@ -2,6 +2,7 @@
 // space, with the Sun far enough away that its rays are parallel across the body.
 // Output is linear HDR; OutputPass applies ACES and sRGB.
 import * as THREE from "three";
+import { motionTime } from "./motion";
 
 export type Shading = "lambert" | "rocky" | "giant" | "earth" | "sun";
 
@@ -27,6 +28,44 @@ const common = /* glsl */ `
   varying vec2 vUv;
 `;
 
+// Gradient noise, fractal sums of it, and cellular (Worley) noise with cells that wander over time.
+const noise = /* glsl */ `
+  vec3 hash3(vec3 p) {
+    p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+    return fract(sin(p) * 43758.5453123);
+  }
+  float gnoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+    float n000 = dot(hash3(i) * 2.0 - 1.0, f);
+    float n100 = dot(hash3(i + vec3(1, 0, 0)) * 2.0 - 1.0, f - vec3(1, 0, 0));
+    float n010 = dot(hash3(i + vec3(0, 1, 0)) * 2.0 - 1.0, f - vec3(0, 1, 0));
+    float n110 = dot(hash3(i + vec3(1, 1, 0)) * 2.0 - 1.0, f - vec3(1, 1, 0));
+    float n001 = dot(hash3(i + vec3(0, 0, 1)) * 2.0 - 1.0, f - vec3(0, 0, 1));
+    float n101 = dot(hash3(i + vec3(1, 0, 1)) * 2.0 - 1.0, f - vec3(1, 0, 1));
+    float n011 = dot(hash3(i + vec3(0, 1, 1)) * 2.0 - 1.0, f - vec3(0, 1, 1));
+    float n111 = dot(hash3(i + vec3(1, 1, 1)) * 2.0 - 1.0, f - vec3(1, 1, 1));
+    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y), mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+  }
+  float fbm(vec3 p) {
+    float s = 0.0, a = 0.5;
+    for (int k = 0; k < 4; k++) { s += a * gnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    return s;
+  }
+  // Distances to the nearest and second-nearest cell centre; centres orbit their home spot over time.
+  vec2 worley(vec3 p, float t) {
+    vec3 i = floor(p), f = fract(p);
+    float d1 = 8.0, d2 = 8.0;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+      vec3 g = vec3(float(x), float(y), float(z));
+      vec3 h = hash3(i + g);
+      vec3 r = g + 0.5 + 0.38 * sin(t + 6.2831 * h) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+    return vec2(sqrt(d1), sqrt(d2));
+  }
+`;
+
 const vertex = /* glsl */ `
   ${common}
   void main() {
@@ -37,6 +76,8 @@ const vertex = /* glsl */ `
 
 const fragment = /* glsl */ `
   ${common}
+  ${noise}
+  uniform float uTime;
   uniform sampler2D uMap;
   uniform float uAmbient;
   uniform float uSun;
@@ -49,6 +90,7 @@ const fragment = /* glsl */ `
     uniform sampler2D uClouds;
     uniform sampler2D uOcean;
     uniform float uHasOcean;
+    uniform float uCloudShift; // the cloud deck's drift east, as a fraction of a turn
   #endif
   #ifdef RING_SHADOW
     uniform sampler2D uRing;
@@ -81,13 +123,36 @@ const fragment = /* glsl */ `
     float terminator = smoothstep(-0.03, 0.06, mu0g);
     float mu0 = max(dot(N, L), 0.0) * terminator;
 
-    vec3 albedo = texture2D(uMap, vUv).rgb;
+    #ifdef FLOW
+      // The bands churn: a bounded, slowly changing warp, stronger east–west than north–south,
+      // so storms move and turn but never smear apart. Derivatives come from the unwarped UVs,
+      // so the wrap at the map's edge doesn't flash a seam.
+      vec3 fp = n * 4.0;
+      vec2 flow = vec2(gnoise(fp + vec3(0.0, 0.0, uTime * 0.04)), gnoise(fp * 1.3 + vec3(7.0, 3.0, uTime * 0.03)));
+      vec2 fuv = vUv + flow * vec2(0.008, 0.003);
+      vec3 albedo = textureGrad(uMap, vec2(fract(fuv.x), clamp(fuv.y, 0.0, 1.0)), dFdx(vUv), dFdy(vUv)).rgb;
+    #else
+      vec3 albedo = texture2D(uMap, vUv).rgb;
+    #endif
 
     #if defined(SUN)
+      // A boiling surface: convection cells with dark lanes between them, finer cells inside,
+      // and larger bright patches, all carried on a slowly changing current. The cells are far
+      // larger than real granules (about 1,000 km) and turn over in seconds, not minutes, so
+      // the motion shows. Detail smaller than a pixel fades out instead of sparkling.
+      vec3 q = n * 3.0 + vec3(0.0, 0.0, uTime * 0.02);
+      vec3 warp = vec3(fbm(q), fbm(q + 5.2), fbm(q + 9.7));
+      float px = length(fwidth(n));
+      vec2 w1 = worley(n * 14.0 + warp * 1.5, uTime * 0.7);
+      vec2 w2 = worley(n * 42.0 + warp * 3.0, uTime * 1.2);
+      float cells = smoothstep(0.0, 0.55, w1.y - w1.x) * (1.0 - smoothstep(0.25, 0.9, px * 14.0));
+      float fine = smoothstep(0.0, 0.5, w2.y - w2.x) * (1.0 - smoothstep(0.25, 0.9, px * 42.0));
+      float patches = fbm(n * 6.0 + warp + uTime * 0.03);
+      float surface = 0.66 + 0.2 * cells + 0.08 * fine + 0.22 * patches;
       // Limb darkening (Eddington) and a warmer limb.
       float limb = 0.4 + 0.6 * mu;
       vec3 tint = mix(vec3(1.0, 0.62, 0.38), vec3(1.0), pow(mu, 0.35));
-      gl_FragColor = vec4(albedo * limb * tint * uSun, 1.0);
+      gl_FragColor = vec4(albedo * surface * limb * tint * uSun, 1.0);
       return;
     #endif
 
@@ -121,7 +186,8 @@ const fragment = /* glsl */ `
       float h = 0.006 / max(mu0g, 0.2);
       float cosLat = max(length(n.xz), 0.05);
       vec2 toSun = vec2(dot(L, T) / (6.2832 * cosLat), dot(L, B) / 3.1416) * h;
-      float cloud = texture2D(uClouds, vUv + toSun).r;
+      vec2 cuv = vUv + toSun - vec2(uCloudShift, 0.0);
+      float cloud = textureGrad(uClouds, vec2(fract(cuv.x), clamp(cuv.y, 0.0, 1.0)), dFdx(vUv), dFdy(vUv)).r;
       color *= 1.0 - 0.5 * cloud * terminator;
 
       // Sun glint on open water only.
@@ -163,7 +229,7 @@ export function bindSpace(mesh: THREE.Object3D, material: THREE.ShaderMaterial) 
 export function planetMaterial(o: PlanetOptions) {
   const defines: Record<string, string> = {};
   if (o.shading === "rocky") defines.ROCKY = "";
-  if (o.shading === "giant") defines.GIANT = "";
+  if (o.shading === "giant") defines.GIANT = defines.FLOW = "";
   if (o.shading === "earth") defines.EARTH = "";
   if (o.shading === "sun") defines.SUN = "";
   if (o.ring) defines.RING_SHADOW = "";
@@ -179,6 +245,8 @@ export function planetMaterial(o: PlanetOptions) {
       uClouds: { value: null },
       uOcean: { value: null },
       uHasOcean: { value: 0 },
+      uCloudShift: { value: 0 },
+      uTime: motionTime,
       uRing: { value: o.ring?.map ?? null },
       uRingRadii: { value: new THREE.Vector2(o.ring?.inner ?? 0, o.ring?.outer ?? 1) },
       uAmbient: { value: o.shading === "sun" ? 0 : AMBIENT },
@@ -284,7 +352,42 @@ export function atmosphereMaterial(color: [number, number, number], strength: nu
         float lit = smoothstep(-0.18, 0.2, day);
         float dusk = smoothstep(-0.15, 0.0, day) * (1.0 - smoothstep(0.0, 0.18, day));
         vec3 c = mix(uColor, vec3(1.0, 0.5, 0.28), dusk * 0.55);
-        gl_FragColor = vec4(c * rim * lit * uStrength, 1.0);
+        // Backlit: with the Sun behind the planet, the air scatters light forward and the whole
+        // limb lights up, night side included.
+        float behind = pow(max(-dot(V, uLight), 0.0), 6.0);
+        gl_FragColor = vec4(c * rim * (lit + behind * 1.6) * uStrength, 1.0);
+      }`,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
+/**
+ * The Sun's corona: a camera-facing glow around the disk with streamers that drift and change
+ * shape. HDR near the limb, so it blooms. The disk in front hides the middle of the quad.
+ * size = the quad's half-width in Sun radii.
+ */
+export function coronaMaterial(size: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: motionTime, uSize: { value: size }, uFall: { value: 3.4 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      ${noise}
+      uniform float uTime;
+      uniform float uSize;
+      uniform float uFall; // how fast the glow fades with distance from the limb
+      varying vec2 vUv;
+      void main() {
+        vec2 c = vUv * 2.0 - 1.0;
+        float r = length(c) * uSize; // in Sun radii
+        float a = atan(c.y, c.x);
+        vec2 dir = vec2(cos(a), sin(a));
+        float streamers = 0.55 + 0.45 * gnoise(vec3(dir * 2.5, uTime * 0.05))
+                        + 0.3 * gnoise(vec3(dir * 8.0, r * 0.7 - uTime * 0.09));
+        float glow = exp(-(r - 1.0) * uFall) * smoothstep(0.97, 1.03, r);
+        vec3 col = vec3(1.0, 0.66, 0.4) * glow * max(streamers, 0.0) * 0.85; // the bloom pass adds the soft glow
+        gl_FragColor = vec4(col * (1.0 - smoothstep(uSize * 0.8, uSize, r)), 1.0);
       }`,
     blending: THREE.AdditiveBlending,
     transparent: true,

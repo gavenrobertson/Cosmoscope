@@ -67,7 +67,7 @@ export function AboutSheet() {
     <Sheet title="About">
       <Placeholder name="What this is" note="One paragraph, from docs/copy.md" />
       <Placeholder name="Data sources" note="astronomy-engine · JPL Horizons · NASA raw images · NASA Image Library, each with its timestamp" />
-      <Placeholder name="Scale note" note="Square-root distances, enlarged planets" />
+      <Placeholder name="Scale note" note="Square-root distances, enlarged planets; surface motion (Sun, clouds, bands) sped up so you can see it" />
       <Credits />
       <Placeholder name="Not affiliated with NASA" note="Required line, from docs/copy.md" />
     </Sheet>

@@ -40,6 +40,7 @@ elevate · seamless · unleash · supercharge · journey · empower · boost · 
 ## Microcopy
 - Readout labels: `FROM EARTH` (`FROM SUN` for Earth) · `LIGHT TIME` · `CLOSING` / `RECEDING` from the sign of the range rate, or `STEADY` when it rounds to zero (Earth at perihelion and aphelion; Jupiter at opposition).
 - Readout formats: distance as on the scene labels (`157.1 M KM`, `1.36 B KM`); light time `8 MIN 44 S` under an hour, `1 H 15 MIN` from an hour up, rounded down like elapsed time (`MIN`, never `M`, so it can't read as million); range rate in km/s with two decimals under 1 km/s (`0.18`) and one from there up, a space between every value and its unit. Screen readers hear the units in words ("million kilometres", "minutes").
+- About, scale note: square-root distances, enlarged planets, and surface motion (Sun, clouds, bands) sped up so you can see it. Final wording when the About copy is written.
 - Sound switch: `SOUND OFF` / `SOUND ON` in the masthead (`SOUND`, underlined when on, on phones). Off until the visitor turns it on; remembered.
 - Form success:
 - Form error:

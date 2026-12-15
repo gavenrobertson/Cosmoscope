@@ -96,6 +96,7 @@ The owner's requirement: realistic and high quality. The scene is the art.
 - **Bodies:** real surface maps; each axis on its IAU pole direction; Earth rotated by sidereal time, so its day side matches the real clock, and its map is the Blue Marble for the month on the clock. Relief from elevation data on Earth, Mars and Mercury (exaggerated ×3 on Mars and ×1.5 on Mercury, whose sharper elevation model needs less; credited as such), faded out over the last 3° around each pole. Earth: sun glint on open water only, cloud shadows, city lights only on the night side, under the clouds. Thin air shells sized to each atmosphere (Venus, Earth, Mars, Uranus, Neptune), blue at the limb with a narrow warm band at the terminator. Saturn's rings in its equatorial plane; the rings shadow the globe and the globe shadows the rings.
 - **Light:** the Sun is the only light, computed in each body's shader as parallel sunlight (irradiance 1.02). Rocky bodies use Lommel–Seeliger shading (bright to the limb, like real photos), gas giants Minnaert limb darkening, the Sun Eddington limb darkening. Ambient 0.006, so night sides stay dark. ACES filmic tone mapping at exposure 1.05, 4× multisampling (2× at device pixel ratio 2).
 - **Bloom:** only the Sun gets it (HDR color, bloom threshold 0.92, strength 0.85). Nothing in the UI glows.
+- **Living surfaces:** the Sun boils (moving convection cells and brighter patches, much larger and faster than real granules) and has a warm corona of slowly turning streamers past the limb; from about 16 Sun radii in, the corona pulls in to hug the limb so the sky behind the UI stays dark. Earth's clouds drift slowly against the ground (0.006 rad/s, their shadows move with them). Jupiter's and Saturn's bands churn: the map is warped by slowly changing noise, mostly along the bands. Atmosphere rims brighten when the Sun is behind the planet. All of it runs on one shared clock, real seconds sped up, and is not real time; the About sheet says so. Ground rotation and positions stay on the real clock.
 - **Sky:** a galactic star map rotated into the ecliptic frame with the J2000 matrix, centered on the camera so stars sit at infinity. After tone mapping, every pixel is lifted to at least `--bg`, so the empty sky is the page's warm near-black, never `#000`.
 - **Motif in the scene:** orbit hairlines in `--scene-orbit`, and day ticks in `--scene-tick` for 30 days either side of the shown day (longer every 10th day). Ticks within 1.8 radii of the body are left out: the body marks today, and ticks bunched on an enlarged disk read as rings. A body's own orbit and ticks hide when the camera is within 30 radii of it.
 - **Honest scale:** distances use a square-root scale and planet sizes are enlarged. Say so in the scale note (bottom-right at 768 px and up; in the info sheet on phones).
@@ -110,7 +111,8 @@ The owner's requirement: realistic and high quality. The scene is the art.
 - **Ruler:** dragging moves time directly under the finger, with no snapping except to NOW.
 - **Hover** changes color only, never scale.
 - No bounce or elastic easing. No scrolljacking.
-- **`prefers-reduced-motion`:** the reveal is instant, camera flights become cuts, and clouds and planets stop spinning. The clock still ticks, because it's data, not decoration.
+- **Surface motion:** see Living surfaces under 3D rendering. Slow and continuous, never pulsing.
+- **`prefers-reduced-motion`:** the reveal is instant, camera flights become cuts, clouds and planets stop spinning, and the living surfaces freeze (one still frame). The clock still ticks, because it's data, not decoration.
 
 ## Sound (owner's choice, kept after a listen 2026-12-15)
 - **Off by default.** The masthead switch turns it on; the choice is remembered, and a remembered "on" waits for the visit's first click, tap or key press (browsers block audio before one). Silent in a background tab.
@@ -154,7 +156,7 @@ Any of these can be the right call. None of them may be used *because it's the d
 **Fine when they fit:** mesh/aurora backgrounds, bento grids, glassmorphism.
 
 ### Chosen on purpose
-- Glow on a dark background, in the 3D scene only: bloom on the Sun and atmosphere rims on planets with air. This is how a camera actually records the Sun and an atmosphere, and the brief requires a realistic scene. Never on UI text, borders, buttons or labels.
+- Glow on a dark background, in the 3D scene only: bloom and the corona on the Sun, and atmosphere rims on planets with air. This is how a camera actually records the Sun and an atmosphere, and the brief requires a realistic scene. Never on UI text, borders, buttons or labels.
 
 ### Hard bans
 Almost never right, whatever the brief:
