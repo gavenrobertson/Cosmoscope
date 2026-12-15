@@ -29,7 +29,7 @@ export function LiveSky() {
       )}
       {sheet === "details" && (
         <Sheet title="Details">
-          {/* Phones only (the Details button is phone-only): the rail there shows the readouts instead. */}
+          {/* Phones only: the rail there shows the readouts instead. (Short desktop windows open this sheet too, for the photos; their rail keeps its headline.) */}
           <Placeholder className="phone-only" name="Headline sentence" note="Distance + light time for this second, from the data" />
           <Placeholder name="Photos of this body" note="NASA Image and Video Library grid, credited" />
           <Placeholder name="Position table" note="One row per day, today marked" />

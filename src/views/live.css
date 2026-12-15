@@ -1,5 +1,5 @@
 /* Live sky layout: the scene fills the screen; UI sits in fixed regions (DESIGN.md, Layout). */
-.live { position: relative; height: 100svh; min-height: 560px; overflow: hidden; }
+.live { position: relative; height: 100svh; min-height: 560px; overflow: hidden; overflow: clip; } /* clip: focus can't scroll the UI off its place */
 
 .masthead {
   position: absolute; z-index: 2; inset: 0 0 auto 0;
@@ -62,6 +62,15 @@
 .rail-actions:empty { display: none; }
 /* From 768 px up the Details button is hidden, so an actions row holding only it is empty too. */
 @media (min-width: 768px) { .rail-actions:not(:has(> :not(.details-btn))) { display: none; } }
+/* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on
+   phones, so it clears the scale note and the ruler (1280 x 720, 1024 x 600). */
+@media (min-width: 768px) and (max-height: 760px) {
+  .rail { top: calc(var(--masthead-h) + var(--space-4)); }
+  .rail .ph-photos { display: none; }
+  .rail .details-btn { display: inline-block; }
+  .rail-actions:not(:has(> :not(.details-btn))) { display: flex; }
+}
+@media (min-width: 768px) and (max-height: 640px) { .scale-note { display: none; } }
 .details-btn { display: none; }
 .body-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .body-list button { font: 400 11px/2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
