@@ -6,10 +6,23 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 export const dateLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} · UTC`;
-export const kmShort = (km: number) => (km >= 1e9 ? `${(km / 1e9).toFixed(2)} B km` : `${(km / 1e6).toFixed(1)} M km`);
 
-/** Distance as a value and its unit, the same figure as kmShort: ["157.1", "M km"]. */
-export const kmParts = (km: number): [string, string] => (km >= 1e9 ? [(km / 1e9).toFixed(2), "B km"] : [(km / 1e6).toFixed(1), "M km"]);
+export type Units = "imperial" | "metric";
+const KM_PER_MI = 1.609344; // exact, by definition
+const UNIT = { imperial: { d: "mi", word: "miles" }, metric: { d: "km", word: "kilometres" } } as const;
+
+/**
+ * Distance as a value, its short unit and the unit in words, from kilometres:
+ * ["157.1", "M km", "million kilometres"] or ["97.6", "M mi", "million miles"].
+ * One decimal under a billion, two from a billion up.
+ */
+export function distParts(km: number, units: Units): [string, string, string] {
+  const v = units === "imperial" ? km / KM_PER_MI : km;
+  const u = UNIT[units];
+  return v >= 1e9 ? [(v / 1e9).toFixed(2), `B ${u.d}`, `billion ${u.word}`] : [(v / 1e6).toFixed(1), `M ${u.d}`, `million ${u.word}`];
+}
+/** The same figure on one line, for the scene labels: "157.1 M km". */
+export const distShort = (km: number, units: Units) => { const [v, u] = distParts(km, units); return `${v} ${u}`; };
 
 /**
  * Light time as value/unit pairs, rounded down like elapsed time: 8 min 44 s under an hour,
@@ -22,15 +35,16 @@ export function lightTimeParts(sec: number): [string, string][] {
 }
 
 /**
- * Range rate in km/s: two decimals under 1 km/s, one from there up, chosen after rounding so
+ * Range rate in mi/s or km/s: two decimals under 1, one from there up, chosen after rounding so
  * the digit count doesn't jump at 1. Closing or receding from the sign; a rate that rounds to
  * zero (Earth at perihelion and aphelion) has no direction, so it reads "Steady".
  */
-export function rateParts(kms: number): { word: "Closing" | "Receding" | "Steady"; value: string } {
-  const a = Math.abs(kms);
+export function rateParts(kms: number, units: Units): { word: "Closing" | "Receding" | "Steady"; value: string; unit: string; unitWords: string } {
+  const a = Math.abs(units === "imperial" ? kms / KM_PER_MI : kms);
   const value = a < 0.995 ? a.toFixed(2) : a.toFixed(1);
   const word = Number(value) === 0 ? "Steady" : kms < 0 ? "Closing" : "Receding";
-  return { word, value };
+  const u = UNIT[units];
+  return { word, value, unit: `${u.d}/s`, unitWords: `${u.word} per second` };
 }
 
 /** "Now", or "+12 d 04 h" / "−3 d 00 h" from now. */

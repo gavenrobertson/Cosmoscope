@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { readout } from "../lib/astro";
 import type { BodyId } from "../lib/astro";
-import { kmShort } from "../lib/format";
+import { distShort } from "../lib/format";
 import { displayTime, getState } from "../state/store";
 import { LOOKS } from "./looks";
 import { registry } from "./registry";
@@ -109,7 +109,7 @@ export function LabelUpdater() {
       if (!el || !h) continue;
       if (refreshValues && (id === selected || id === "Sun" || id === "Earth")) {
         const v = el.querySelector(".label-val");
-        if (v) v.textContent = id === "Earth" ? "You are here" : kmShort(readout(id, displayTime()).km);
+        if (v) v.textContent = id === "Earth" ? "You are here" : distShort(readout(id, displayTime()).km, getState().units);
       }
       const p = project(h.group.position);
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.

@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { BodyId } from "../lib/astro";
 import { DAY } from "../lib/astro";
+import type { Units } from "../lib/format";
 
 export type View = "sky" | "mars";
 export type Sheet = null | "about" | "details" | "layers";
@@ -17,6 +18,8 @@ export interface State {
   layers: { spacecraft: boolean; lightDelay: boolean };
   /** Sound on (src/audio/engine.ts). Remembered between visits; off until the visitor turns it on. */
   sound: boolean;
+  /** Distance units, imperial unless the visitor picked metric (docs/plans/units.md). Remembered. */
+  units: Units;
 }
 
 let state: State = {
@@ -27,6 +30,7 @@ let state: State = {
   sheet: null,
   layers: { spacecraft: false, lightDelay: false },
   sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
+  units: (() => { try { return localStorage.getItem("cosmoscope.units") === "metric" ? "metric" : "imperial"; } catch { return "imperial"; } })(),
 };
 const listeners = new Set<() => void>();
 
@@ -38,6 +42,10 @@ export function setState(patch: Partial<State>) {
 export function subscribe(l: () => void) {
   listeners.add(l);
   return () => { listeners.delete(l); };
+}
+export function setUnits(units: Units) {
+  try { localStorage.setItem("cosmoscope.units", units); } catch { /* private mode: this visit only */ }
+  setState({ units });
 }
 export function useStore<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));

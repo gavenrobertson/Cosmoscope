@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { readout } from "../lib/astro";
 import type { BodyId } from "../lib/astro";
-import { kmParts, lightTimeParts, rateParts } from "../lib/format";
+import { distParts, lightTimeParts, rateParts } from "../lib/format";
 import { displayTime, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
 
@@ -16,9 +16,10 @@ const UNIT_WORDS: Record<string, string> = { h: "hours", min: "minutes", s: "sec
 export function Readouts({ id }: { id: BodyId }) {
   useSecondTick();
   useStore((s) => s.offsetMs); // re-render while scrubbing
+  const units = useStore((s) => s.units);
   const r = readout(id, displayTime());
-  const [dist, distUnit] = kmParts(r.km);
-  const rate = rateParts(r.rateKms);
+  const [dist, distUnit, distWords] = distParts(r.km, units);
+  const rate = rateParts(r.rateKms, units);
   return (
     <dl className="readouts">
       <div>
@@ -26,7 +27,7 @@ export function Readouts({ id }: { id: BodyId }) {
         <dd>
           <span className="readout-val">{dist}</span>{" "}
           <span className="readout-unit" aria-hidden="true">{distUnit}</span>
-          <span className="visually-hidden">{distUnit === "B km" ? "billion" : "million"} kilometres</span>
+          <span className="visually-hidden">{distWords}</span>
         </dd>
       </div>
       <div>
@@ -39,8 +40,8 @@ export function Readouts({ id }: { id: BodyId }) {
       </div>
       <div>
         <dt className="label-mono">{rate.word}</dt>
-        <dd><span className="readout-val">{rate.value}</span> <span className="readout-unit" aria-hidden="true">km/s</span>
-          <span className="visually-hidden">kilometres per second</span></dd>
+        <dd><span className="readout-val">{rate.value}</span> <span className="readout-unit" aria-hidden="true">{rate.unit}</span>
+          <span className="visually-hidden">{rate.unitWords}</span></dd>
       </div>
     </dl>
   );

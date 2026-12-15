@@ -56,7 +56,7 @@ Every planet, probe and rover sits at its real position for this second, every n
 ## Trust signals we can actually use
 - Every position and photo is real and traceable: say which source and timestamp each one comes from ("Position from JPL Horizons, computed 14 Dec 2026 12:17 UTC").
 - Real sol numbers, camera names and dates on every rover photo.
-- Real distances, in km and light-minutes, computed for this moment.
+- Real distances, in miles (kilometres on request) and light-minutes, computed for this moment.
 
 ## Signature feature (pick one, tied to this client)
 **The Now Ruler.** A graduated time ruler along the bottom of the 3D scene. It opens at the current second. Dragging it moves every planet and probe along its real orbit, where orbits are drawn with one tick per day, and recomputes every distance and light delay. NOW snaps back to the present. Motif: graduation ticks (see `docs/idea.md`).

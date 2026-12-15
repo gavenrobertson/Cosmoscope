@@ -63,6 +63,11 @@
 .rail-action:hover { border-bottom-color: var(--ink); }
 .rail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .rail-actions:empty { display: none; }
+/* Miles or kilometres: the chosen one in ink and underlined; hover changes color only. Pushed to the row's end. */
+.units { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font: 400 11px/1 var(--font-mono); color: var(--ink-faint); }
+.units button { padding: var(--space-2) var(--space-1); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.units button:hover, .units button[aria-pressed="true"] { color: var(--ink); }
+.units button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
 /* From 768 px up the Details button is hidden, so an actions row holding only it is empty too. */
 @media (min-width: 768px) { .rail-actions:not(:has(> :not(.details-btn))) { display: none; } }
 /* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on

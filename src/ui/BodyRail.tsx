@@ -3,6 +3,7 @@ import { selectBody, setState, useStore } from "../state/store";
 import { navigate } from "../state/router";
 import { Placeholder } from "./Placeholder";
 import { Readouts } from "./Readouts";
+import { UnitsSwitch } from "./UnitsSwitch";
 
 /** Selected body: right rail on tablet and desktop, top block on phones. */
 export function BodyRail() {
@@ -19,6 +20,7 @@ export function BodyRail() {
           <button type="button" className="rail-action" onClick={() => navigate("/mars")}>Go to surface →</button>
         )}
         <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details" })}>Details</button>
+        <UnitsSwitch />
       </div>
       <ul className="body-list" aria-label="Fly to">
         {BODIES.map((b) => (
