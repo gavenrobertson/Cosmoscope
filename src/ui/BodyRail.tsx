@@ -2,6 +2,7 @@ import { BODIES } from "../lib/astro";
 import { selectBody, setState, useStore } from "../state/store";
 import { navigate } from "../state/router";
 import { Placeholder } from "./Placeholder";
+import { Readouts } from "./Readouts";
 
 /** Selected body: right rail on tablet and desktop, top block on phones. */
 export function BodyRail() {
@@ -11,7 +12,7 @@ export function BodyRail() {
       <p className="label-mono">Selected</p>
       <h2 className="body-name" id="body-name">{selected}</h2>
       <Placeholder className="ph-headline" name="Headline sentence" note="Distance + light time for this second, from the data" />
-      <Placeholder className="ph-readouts" name="Readouts × 3" note="From Earth · Light time · Closing / Receding" />
+      <Readouts id={selected} />
       <Placeholder className="ph-photos" name="Photos of this body" note="NASA Image and Video Library: 3 thumbnails, credit, link to all" />
       <div className="rail-actions">
         {selected === "Mars" && (

@@ -53,9 +53,9 @@ It replaces the `[ READOUTS × 3 ]` placeholder box. The render audit flagged th
 - **Earth's row** measures from the Sun, since Earth is where the visitor is. The `FROM SUN` label says so. The headline sentence (a later plan) can say "You are here" in words.
 
 ## Done when
-- [ ] Screenshots at 375 / 768 / 1440 reviewed with Mars, Saturn, Neptune, the Sun and Earth selected, plus a scrubbed state (+30 days), and flaws fixed
-- [ ] Values checked against an independent source for one body (JPL Horizons distance and range rate for Mars at the screenshot time)
-- [ ] `scripts/slop-scan.sh` clean; `tsc` and build pass
-- [ ] Defaults and bans checked by eye (no box, no card, no amber)
-- [ ] Real copy in (labels and formats recorded in copy.md)
-- [ ] Reduced motion unaffected; focus order unchanged; contrast of `--ink-soft` labels on `--bg` and `--bg-raised` at least 4.5:1 (already measured at 6.9 and 6.5)
+- [x] Screenshots at 375 / 768 / 1440 reviewed with Mars, Saturn, Neptune, the Sun and Earth selected, plus a scrubbed state (+30 days). The row fits at every width (content width equals the rail's: 280 px, 335 px on phones), including the widest case, Neptune: `4.45 B KM · 4 h 07 m · RECEDING 29.8 KM/S`.
+- [x] Values checked against JPL Horizons for Mars at 2026-12-15 15:24 UTC: Horizons gives 1.0499507 AU (157.070 M km) and −14.913 km/s; the app gives 157.087 M km and −14.914 km/s. Both display as `157.1 M KM` and `CLOSING 14.9 KM/S`.
+- [x] `scripts/slop-scan.sh` clean; `tsc` and build pass
+- [x] Defaults and bans checked by eye: no box, no card, no amber
+- [x] Real copy in (labels and formats recorded in copy.md)
+- [x] Reduced motion unaffected (nothing animates); no new focus stops; labels use `--ink-soft` (6.9:1 on `--bg`, 6.5:1 on `--bg-raised`)

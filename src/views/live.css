@@ -23,6 +23,17 @@
 }
 .body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
 .ph-photos { min-height: 96px; }
+
+/* Readouts: one ruled row, no box (docs/plans/instrument-row.md). Labels mono, values display face, units mono. */
+.readouts {
+  display: flex; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.readouts > div { display: grid; gap: var(--space-2); }
+.readouts dd { display: flex; align-items: baseline; white-space: nowrap; }
+.readout-val { font: 400 26px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
+.readout-unit { font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin: 0 var(--space-2) 0 var(--space-1); }
+.readout-unit:last-child { margin-right: 0; }
 .rail-action {
   justify-self: start; font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.2em;
   padding: var(--space-2) 0; border-bottom: 1px solid var(--line);
@@ -101,7 +112,8 @@
      no line between them, one line under the rail. */
   .rail[data-backing]::after { inset: 0 calc(-1 * var(--inset)) calc(-1 * var(--space-3)); border-width: 0 0 1px; }
   .masthead[data-backing]::after { border-width: 0; }
-  .ph-readouts { display: none; }
+  .ph-headline { display: none; } /* in the Details sheet on phones; the readouts carry the numbers here */
+  .readout-val { font-size: 20px; }
   .body-name { font-size: 32px; }
   .ph-photos { display: none; }
   .details-btn { display: inline-block; }
