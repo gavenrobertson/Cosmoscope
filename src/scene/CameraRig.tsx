@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { tokenNumber } from "../lib/oklch";
 import { getState } from "../state/store";
+import { LOOKS } from "./looks";
 import { registry } from "./registry";
 import { sharpDistance } from "./textures";
 
@@ -101,8 +102,12 @@ export function CameraRig() {
         const dir = arrival(sel.group.position, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null);
         // Portrait screens need more distance to fit the body across the width.
         // Fit the disk to the width the rail leaves free, so it never sits under the rail.
-        const fit = Math.min(1, camera.aspect * 1.6 * (1 - 2 * shiftX(size.width)));
-        const dist = (sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit;
+        const free = 1 - 2 * shiftX(size.width);
+        const fit = Math.min(1, camera.aspect * 1.6 * free);
+        // The body's widest extent (a ringed body's rings) also stays within 80% of that free width.
+        const extent = sel.radius * (LOOKS[s.selected].ring?.[1] ?? 1);
+        const across = extent / (0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * free);
+        const dist = Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across);
         flyDist.current = dist;
         start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
       }

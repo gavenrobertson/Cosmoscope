@@ -104,13 +104,13 @@ const fragment = /* glsl */ `
     float shadow = 1.0;
     #ifdef RING_SHADOW
       // Follow the ray to the Sun to the ring plane (y = 0); the ring's opacity is its shadow.
-      if (abs(L.y) > 1e-4) {
-        float t = -vPos.y / L.y;
-        if (t > 0.0) {
-          float r = length((vPos + t * L).xz);
-          float a = texture2D(uRing, vec2((r - uRingRadii.x) / (uRingRadii.y - uRingRadii.x), 0.5)).a;
-          shadow *= 1.0 - 0.92 * a * step(uRingRadii.x, r) * step(r, uRingRadii.y);
-        }
+      // Derivatives are taken outside the branch, where every pixel computes them.
+      float t = -vPos.y / (abs(L.y) > 1e-4 ? L.y : 1e-4);
+      float r = length((vPos + t * L).xz);
+      float e = fwidth(r); // edges antialiased over a pixel
+      if (abs(L.y) > 1e-4 && t > 0.0) {
+        float a = texture2D(uRing, vec2((r - uRingRadii.x) / (uRingRadii.y - uRingRadii.x), 0.5)).a;
+        shadow *= 1.0 - 0.92 * a * smoothstep(uRingRadii.x - e, uRingRadii.x + e, r) * (1.0 - smoothstep(uRingRadii.y - e, uRingRadii.y + e, r));
       }
     #endif
 
@@ -248,7 +248,9 @@ export function ringMaterial(map: THREE.Texture, planetRadius: number) {
         // Saturn's shadow: does the ray to the Sun hit the globe?
         float b = dot(vPos, uLight);
         float c = dot(vPos, vPos) - uR * uR;
-        float shadow = (b < 0.0 && b * b - c > 0.0) ? 0.0 : 1.0;
+        // Antialiased over about a pixel: the edge is a curve across the ring plane.
+        float D = b * b - c, w = fwidth(D);
+        float shadow = b < 0.0 ? 1.0 - smoothstep(-w, w, D) : 1.0;
         // The ring map's colors run dark next to the globe's; ring particles are bright ice.
         gl_FragColor = vec4(tex.rgb * 2.4 * (light * shadow * ${SUN.toFixed(2)} + 0.01), tex.a);
       }`,

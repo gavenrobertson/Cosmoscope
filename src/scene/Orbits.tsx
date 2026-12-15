@@ -35,8 +35,11 @@ export function Orbits() {
       lastDay.current = day;
       for (const { def, ticks } of items) {
         const arr: number[] = [];
+        // The body marks today; ticks on or next to its (enlarged) disk would read as rings.
+        const [bx, by, bz] = scenePos(def.id, new Date(t.getTime()));
         for (let d = -TICK_DAYS; d <= TICK_DAYS; d++) {
           const [x, y, z] = scenePos(def.id, new Date((day + d) * DAY));
+          if (Math.hypot(x - bx, y - by, z - bz) < def.radius * 1.8) continue;
           const r = Math.hypot(x, z) || 1;
           const len = d === 0 ? 0.55 : d % 10 === 0 ? 0.38 : 0.22;
           arr.push(x - (x / r) * len, y, z - (z / r) * len, x + (x / r) * len, y, z + (z / r) * len);

@@ -6,6 +6,8 @@
 .mars .rail { background: var(--bg); }
 .ph-photo { min-height: 200px; }
 .mars .clock { bottom: calc(var(--strip-h) + var(--space-4)); }
+/* From 768 px the rail covers the right side: center the terrain label in what's left. */
+@media (min-width: 768px) { .mars-terrain { padding-right: calc(var(--rail-w) + 2 * var(--inset)); } }
 .ph-sol { min-height: 160px; width: min(520px, 60vw); background: var(--bg); }
 .mars .ruler-wrap { height: var(--strip-h); display: block; padding: var(--space-2) var(--inset); }
 .ph-strip { height: 100%; }
@@ -14,6 +16,8 @@
   .mars { --strip-h: 96px; }
   .mars .rail { top: calc(var(--masthead-h) + var(--space-5)); }
   .ph-photo { min-height: 140px; }
-  .ph-sol { width: auto; min-height: 120px; }
+  /* From 768 px the rail covers the right side: center the terrain label in what's left. */
+@media (min-width: 768px) { .mars-terrain { padding-right: calc(var(--rail-w) + 2 * var(--inset)); } }
+.ph-sol { width: auto; min-height: 120px; }
   .mars .clock { right: var(--inset); }
 }
