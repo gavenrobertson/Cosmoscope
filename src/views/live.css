@@ -1,0 +1,169 @@
+/* Live sky layout: the scene fills the screen; UI sits in fixed regions (DESIGN.md, Layout). */
+.live { position: relative; height: 100svh; min-height: 560px; overflow: hidden; overflow: clip; } /* clip: focus can't scroll the UI off its place */
+
+.masthead {
+  position: absolute; z-index: 2; inset: 0 0 auto 0;
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-4);
+  height: var(--masthead-h); padding: 0 var(--inset);
+  pointer-events: none;
+}
+.masthead > * { pointer-events: auto; }
+.masthead { --backing-x: 0px; --backing-y: 0px; }
+.masthead[data-backing]::after { border-width: 0 0 1px; } /* a band, like the ruler's */
+.brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
+.source { display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
+.live-dot { width: 7px; height: 7px; background: var(--accent); }
+.about-btn { margin-left: var(--space-3); color: var(--ink); text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.about-btn:hover { text-decoration-color: var(--ink); }
+/* Sound switch: the state is in the words ("Sound off"), and on phones, where only "Sound" fits, in the underline. */
+.sound-btn { margin-left: var(--space-3); color: var(--ink-soft); text-transform: uppercase; }
+.sound-btn:hover, .sound-btn[aria-pressed="true"] { color: var(--ink); }
+
+/* Selected body: right rail. */
+/* Pinned to the top, not centred, so the readouts don't jump when a body's actions row comes or goes. */
+.rail {
+  position: absolute; z-index: 2; right: var(--inset); top: calc(var(--masthead-h) + var(--space-6));
+  width: var(--rail-w); display: grid; gap: var(--space-3);
+}
+/* From 768 px up the rail is always backed: orbit lines and stars otherwise read as rules and
+   punctuation in the readouts. (On phones it's backed only over a planet, like the clock.) */
+@media (min-width: 768px) { .rail[data-backing]::after { opacity: 1; } }
+.body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
+.ph-photos { min-height: 96px; }
+
+/* Readouts (docs/plans/instrument-row.md): no box. Labels mono, values display face, units mono.
+   On phones one ruled row of three equal columns, the last set flush right, so the columns don't drift
+   from body to body; from 768 px up a ledger, one line per readout, because a three-digit distance and a
+   two-digit light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
+.readouts {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2);
+  padding: var(--space-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.readouts > div { display: grid; gap: var(--space-2); }
+.readouts > div:last-child { justify-items: end; }
+/* Inline, not flex, so the literal spaces between value and unit stay in the text (a copy gets
+   "157.1 M KM"); font-size 0 takes them out of the layout so the gaps come from the scale. */
+.readouts dd { white-space: nowrap; font-size: 0; }
+.readouts .visually-hidden { font-size: 11px; } /* the spoken units: some screen readers skip zero-size text */
+.readout-val { font: 400 26px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--ink); }
+/* Tracked like the mono labels; the word space in "M KM" pulled in so it doesn't read as two units. */
+.readout-unit { margin-left: var(--space-1); font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; word-spacing: -0.3em; color: var(--ink-soft); }
+.readout-val ~ .readout-val { margin-left: var(--space-2); } /* 8 MIN  43 S: pairs further apart than value and unit */
+@media (min-width: 768px) {
+  .readouts { grid-template-columns: 1fr; gap: 0; padding: 0; }
+  .readouts > div { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-2) 0; }
+  .readouts > div + div { border-top: 1px solid var(--line); }
+}
+/* The rail shows its own headline from 768 px up, so the Details sheet's copy is for phones (and stays hidden if a phone rotates past 768 with the sheet open). */
+@media (min-width: 768px) { .phone-only { display: none; } }
+.rail-action {
+  justify-self: start; font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.2em;
+  padding: var(--space-2) 0; border-bottom: 1px solid var(--line);
+}
+.rail-action:hover { border-bottom-color: var(--ink); }
+.rail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.rail-actions:empty { display: none; }
+/* Miles or kilometres: the chosen one in ink and underlined; hover changes color only. Pushed to the row's end. */
+.units { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font: 400 11px/1 var(--font-mono); color: var(--ink-faint); }
+.units button { padding: var(--space-2) var(--space-1); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.units button:hover, .units button[aria-pressed="true"] { color: var(--ink); }
+.units button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+/* From 768 px up the Details button is hidden, so an actions row holding only it is empty too. */
+@media (min-width: 768px) { .rail-actions:not(:has(> :not(.details-btn))) { display: none; } }
+/* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on
+   phones, so it clears the scale note and the ruler (1280 x 720, 1024 x 600). */
+@media (min-width: 768px) and (max-height: 760px) {
+  .rail { top: calc(var(--masthead-h) + var(--space-4)); }
+  .rail .ph-photos { display: none; }
+  .rail .details-btn { display: inline-block; }
+  .rail-actions:not(:has(> :not(.details-btn))) { display: flex; }
+}
+@media (min-width: 768px) and (max-height: 640px) { .scale-note { display: none; } }
+.details-btn { display: none; }
+.body-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.body-list button { font: 400 11px/2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.body-list button:hover, .body-list button[aria-pressed="true"] { color: var(--ink); }
+.body-list button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+
+/* The clock: the biggest thing on screen. Amber only at now. */
+.clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
+.clock-time {
+  font: 300 clamp(84px, 15vw, 236px)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em; margin: var(--space-3) 0 var(--space-2) -0.04em; color: var(--ink);
+}
+.clock-state { color: var(--ink); }
+.clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
+
+/* Same backing inset and bottom as the clock, so the two panels share an edge with the rail and each other. */
+.scale-note { position: absolute; z-index: 1; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); max-width: 36ch; text-align: right; text-transform: none; letter-spacing: 0; }
+
+/* The Now Ruler. */
+.ruler-wrap {
+  position: absolute; z-index: 2; inset: auto 0 0 0; height: var(--ruler-h);
+  display: grid; grid-template-columns: 1fr auto auto auto;
+  border-top: 1px solid var(--line); background: var(--bg-raised);
+}
+.ruler { position: relative; touch-action: none; cursor: ew-resize; user-select: none; grid-row: 1; grid-column: 1 / 3; }
+.ruler canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--ink); }
+.ruler-wrap.is-now .needle { background: var(--accent); }
+/* Over the ruler's right end, so the ticks run to the buttons at now and the needle never moves. */
+.ruler-offset {
+  grid-row: 1; grid-column: 2; z-index: 1; display: flex; align-items: center; justify-content: flex-end;
+  padding: 0 var(--space-4); min-width: 13ch; background: var(--bg-raised); border-left: 1px solid var(--line);
+}
+.ruler-wrap.is-now .ruler-offset { visibility: hidden; }
+/* Flush with the screen edges: draw the focus ring inside, where it can't be clipped. */
+.ruler:focus-visible, .ruler-btn:focus-visible { outline-offset: -4px; }
+.ruler-btn {
+  padding: 0 var(--space-5); border-left: 1px solid var(--line);
+  font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.3em; color: var(--ink);
+}
+.ruler-btn:hover { color: var(--ink-soft); }
+.ruler-wrap.is-now .now-btn { color: var(--accent); }
+
+/* Sheets: right side on tablet and desktop, bottom on phones. */
+.sheet {
+  position: absolute; z-index: 3; top: var(--masthead-h); right: 0; bottom: var(--ruler-h); width: 360px;
+  background: var(--bg-raised); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+}
+.sheet-head { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--line); }
+.sheet-title { font: 500 32px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
+.sheet-close { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.sheet-body { overflow: auto; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-3); }
+
+.credits { display: grid; gap: var(--space-2); }
+.credits dl { display: grid; gap: var(--space-1); }
+.credits dt { font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); margin-top: var(--space-2); }
+.credits dd { font: 400 16px/1.5 var(--font-body); color: var(--ink-soft); }
+.credits a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.credits a:hover { text-decoration-color: var(--ink); }
+
+@media (max-width: 767px) {
+  .brand { font-size: 11px; letter-spacing: 0.28em; }
+  .source-name { display: none; }
+  .about-btn { margin-left: var(--space-1); }
+  .sound-btn { margin-left: var(--space-1); }
+  .sound-state { display: none; }
+  .sound-btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+  .source-verb { display: none; }
+  .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; gap: var(--space-2); padding-top: var(--space-2); }
+  /* Under the masthead the rail's backing is a full-width band, so the two read as one panel:
+     no line between them, one line under the rail. */
+  .rail[data-backing]::after { inset: 0 calc(-1 * var(--inset)) calc(-1 * var(--space-3)); border-width: 0 0 1px; }
+  .masthead[data-backing]::after { border-width: 0; }
+  .ph-headline { display: none; } /* in the Details sheet on phones; the readouts carry the numbers here */
+  .readout-val { font-size: 20px; }
+  .readouts { border-bottom: 0; } /* the action links' underline and the list's rule follow within 46 px */
+  .body-list { border-top: 0; padding-top: 0; } /* the action link's underline already closes that block */
+  .body-name { font-size: 32px; }
+  .ph-photos { display: none; }
+  .details-btn { display: inline-block; }
+  .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
+  .clock[data-backing]::after { border-bottom-width: 0; } /* the ruler's top line is its edge */
+  .clock-time { font-size: 23vw; }
+  .ruler-offset, .scale-note { display: none; }
+  .ruler-btn { padding: 0 var(--space-3); letter-spacing: 0.2em; }
+  .sheet { inset: auto 0 var(--ruler-h) 0; width: auto; max-height: 70svh; border-left: 0; border-top: 1px solid var(--line); }
+}

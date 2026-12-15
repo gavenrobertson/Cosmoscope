@@ -1,74 +1,129 @@
-# Design system: <Client>
+# Design system: Cosmoscope
 
-> Written during the "Lock the system" step (prompt 2 in `docs/prompts.md`). Every screen follows this file. Change it on purpose, never by drift.
+> Written during the "Lock the system" step (step 4 in `docs/prompts.md`). Every screen follows this file. Change it on purpose, never by drift.
 
 ## Direction
-One sentence: the concept.
-<e.g. "A neighborhood print shop: letterpress headlines, kraft-paper warmth, ink-black text, one vermilion accent.">
+**Countdown Clock.** The Kennedy Space Center press-site countdown clock: huge flat numerals that everyone watches, because time is the event. Cosmoscope's clock never stops at zero. It reads *now*, in amber, over a realistic 3D solar system on a warm black canvas.
 
-**Reference:** <site / photo in references/> — take its <type scale / grid / color>, not its layout.
+**Reference:** SpaceX web and spacecraft UI. Take its near-black canvas, wide-tracked uppercase labels and hairline rules. Don't take its layout, logo or branding. The KSC countdown clock supplies the reason for those choices: big flat numerals in one warm color, on black.
 
-**Directions considered and rejected:** <the safest one or two from the kickoff, and why they were AI-default territory>
+**Directions considered and rejected** (full write-ups in `docs/directions.md`):
+- *Neon HUD:* the space-app category default (cyan glow, glass panels, Orbitron). Dropped at step 2.
+- *Black and white SpaceX:* a straight copy of the reference, the 2024–26 "premium dark minimal" default. With no accent, nothing says "now". Dropped at step 2. Its black, tracked uppercase and hairlines live on here, with a reason.
+- *A Almanac:* precise and calm, but its paper rail and daily tables suit enthusiasts more than the curious public the brief puts first. It also squeezes the 3D scene into a window. Rejected at step 3. The idea of one row per day may come back as a detail view.
+- *C Glass Plate:* the boldest, but its negative sky shows planets as flat dots, which conflicts with the owner's "realistic, high-quality 3D" requirement. Rejected at step 3.
 
 ## Tokens
 ```css
 :root {
-  /* Neutrals are tinted toward the accent hue. No pure #000.
-     Pure white is fine where it's chosen (see Chosen on purpose). */
-  --ink:        oklch(22% 0.02 40);
-  --ink-soft:   oklch(38% 0.02 40);
-  --paper:      oklch(96% 0.015 80);
-  --paper-deep: oklch(91% 0.02 80);
-  --accent:     oklch(62% 0.19 35);
-  --accent-ink: oklch(40% 0.15 35);   /* text on accent-tinted surfaces, not gray */
-  --line:       oklch(82% 0.02 60);
+  /* Neutrals are warm-tinted toward the amber (hue 60–80). No pure #000, no pure #fff. */
+  --bg:         oklch(14% 0.01 60);   /* clock-housing black: page and 3D clear color */
+  --bg-raised:  oklch(18% 0.01 60);   /* ruler strip; backing for UI over busy 3D */
+  --ink:        oklch(93% 0.01 80);   /* primary text: 16.2:1 on --bg */
+  --ink-soft:   oklch(68% 0.01 70);   /* secondary text: 6.9:1 on --bg */
+  --ink-faint:  oklch(46% 0.01 70);   /* minor ruler ticks, inactive marks. NOT text (2.8:1) */
+  --line:       oklch(32% 0.01 60);   /* hairline rules */
+  --accent:     oklch(80% 0.16 75);   /* sodium amber = NOW. 10.4:1 on --bg */
+  --accent-ink: oklch(25% 0.06 70);   /* text on an amber fill: 8.4:1 */
 
-  --font-display: "<Display font>", <fallback>;
-  --font-body:    "<Body font>", <fallback>;
-  --font-mono:    "<Mono font, optional>", ui-monospace, monospace;
+  /* 3D scene (read by the renderer from CSS, so there's one source of truth) */
+  --scene-orbit: oklch(38% 0.01 70);
+  --scene-tick:  oklch(66% 0.01 70);
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body:    "Barlow", system-ui, sans-serif;
+  --font-mono:    "Martian Mono", ui-monospace, monospace;
 
   --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 20px;
   --space-5: 32px; --space-6: 52px; --space-7: 84px;
 
-  --radius-input: 2px;
-  --radius-none:  0;
+  --ruler-h:    64px;   /* 56px under 768px */
+  --masthead-h: 64px;   /* 48px under 768px; sheets start below it */
+  --rail-w:     280px;  /* selected-body rail, 768px and up */
 
-  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --dur-fast: 150ms;
+  --radius-none: 0;
+
+  --ease-out:   cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast:   150ms;
   --dur-reveal: 600ms;
+  --dur-flight: 1400ms;
 }
 ```
 
 ## Type
-- **Display:** <font> — <reason it fits the direction>
-- **Body:** <font> — <reason>
-- **Mono / labels (optional):** <font> — for small bracketed "system" labels, times, numbers
-- Scale jumps of 3x or more between hero and body. Weights contrast hard (e.g. 300 vs 800).
-- Body line length 60–75 characters. Body size at least 16 px on mobile.
+- **Display: Barlow Condensed** (300, 400 for readout values, 500). A DIN-like grotesque drawn from California highway signs, so it reads as flat signage numerals like the KSC clock. Condensed, so the UTC time can run huge across a phone. Tabular figures, so live digits tick in place.
+- **Body: Barlow** (400 and 500). Same family as the display face, one step wider, so readable sentences under the condensed numerals still feel like one system.
+- **Labels: Martian Mono** (400). For small system text: units, timestamps, `┤ 98.5 M MI ├` readouts, `■ LIVE`. Its fixed-width digits keep live numbers steady.
+- All numbers that change live use `font-variant-numeric: tabular-nums`.
+
+| Role | Font | Size (≥768 / <768) | Weight | Case, tracking |
+|---|---|---|---|---|
+| Clock (h1) | Display | `clamp(84px, 15vw, 236px)` / `23vw` | 300 | –0.005em |
+| Body name (h2) | Display | 52 / 32 px | 500 | UPPER, 0.06em |
+| Readout value | Display | 26 / 20 px | 400 | tabular |
+| Headline sentence | Body | 16 / 16 px | 400 (lead clause in --ink) | — |
+| Wordmark | Body | 13 / 11 px | 500 | UPPER, 0.34em |
+| Labels, units, dates | Mono | 11 / 11 px (never smaller) | 400 | UPPER, 0.08–0.12em |
+
+- The clock-to-body jump is about 14x, and display weights contrast 300 against 500.
+- Body text is at least 16 px on every screen. Sentences cap at 34 characters in the rail and 60–75 elsewhere.
 
 ## Layout
-- Spacing comes only from the scale above.
-- Grid: <e.g. 12 columns, asymmetric — content often sits in cols 2–8 with a narrow rail on the right>.
-- Radius: `--radius-input` on inputs, 0 on sections and images. No pill buttons.
-- Don't wrap everything in cards. Never nest cards.
-- Hero is **not** a centered headline over a button, unless it's listed under Chosen on purpose.
+- **The scene fills the screen.** The 3D view is full-bleed on every breakpoint, and the UI is overlaid in fixed regions:
+  - **Masthead** (top): wordmark left, `■ COMPUTED hh:mm:ss UTC · source` right.
+  - **Clock** (bottom-left, above the ruler): date line, the oversized time, then the state (`NOW` or `+12 d 04 h from now`).
+  - **Now Ruler** (bottom edge, full width): `--ruler-h` tall, `--bg-raised`, hairline top, NOW button at the right end.
+  - **Selected-body rail:** right side at 768 px and up (`--rail-w`), its top pinned `--space-6` below the masthead so nothing in it moves when a body's actions row comes or goes. Always backed (see below). In windows 760 px tall or less it starts `--space-4` below the masthead and hands the photos to the Details sheet, as on phones; at 640 px or less the scale note hides too. On phones it's a top block between masthead and scene.
+- **Shift the scene, not the UI.** The renderer's view offset moves the scene's center into the space the overlays leave free (`--scene-shift-x/y`, per breakpoint). From 768 px up the horizontal shift is at least enough to center the scene left of the rail, `(--rail-w + --inset) / 2` of the canvas, and a selected body is framed to fit that free width. Never shrink the canvas to make room.
+- **Backing over a planet.** UI floats on the sky. Where a planet's disk (4 px radius or more on screen) or Saturn's ring is behind a block of UI, that block gets a solid `--bg-raised` panel with a `--line` hairline. From 768 px up the rail always has its panel, because orbit lines and stars otherwise read as rules and punctuation among the readouts; the masthead, and the rail on phones, get a full-width band instead (on phones the two bands join with no line between them). Every panel uses the same inset, `--space-3`, so panel edges line up with each other. It fades in over `--dur-fast` (instantly under reduced motion). Never translucent, never blurred: frosted glass stays banned.
+- **Readouts are ruled lines, not boxes.** The selected body's distance, light time and range rate, each a mono label and a value (Readout value type) with units inline in mono. From 768 px up they form a ledger in the rail: one line each, label left, value right on a shared baseline, `--line` hairlines between and around them. On phones they sit in one row of three equal columns across the rail, the last set flush right, and replace the headline sentence. Value to unit is `--space-1`, value pair to value pair (`8 MIN  43 S`) `--space-2`; units are tracked like the mono labels, with the word space in `M MI` pulled in. Values follow the time on the clock and are never amber. Miles by default; a `MI · KM` switch at the end of the rail's actions row changes every distance on the page and is remembered (docs/plans/units.md).
+- **Labels avoid the UI and the planets.** Planet labels treat overlay regions, the selection bracket and other planets' disks as obstacles. They try above right, above left, below right, below left, then the same without the value, and hide rather than overlap. A ringed body's bracket frames its rings.
+- Spacing comes only from the scale. Overlay insets: `--space-5` at 768 px and up, `--space-4` below.
+- No cards. Separate with hairline rules (`--line`), space and type. If text sits over a busy part of the scene, back it with `--bg-raised`, square-cornered.
+- Radius is 0 everywhere: buttons, inputs, panels, photos. No pills.
+- Breakpoints: 375, 768, 1024, 1440. Check each one.
 
 ## Color rules
-- One accent. It's for the primary action and one or two moments, not decoration.
-- Text on colored backgrounds uses a darker shade of that background, never gray.
-- Contrast: body text at least 4.5:1, large text at least 3:1.
+- **Amber means now, and nothing else:** the live clock, the NOW button, today's tick on the ruler, the `■` live dot, and the ruler needle while at now. When the visitor scrubs away from now, all of it turns `--ink`, and tapping NOW turns it amber again. Selection, hover and focus are never amber.
+- Selection uses `--ink`: corner brackets around the body and its label in `--ink`, with other labels in `--ink-soft`.
+- Focus ring: 2 px `--ink` outline, 3 px offset.
+- Text on an amber fill uses `--accent-ink`, never gray or black.
+- `--ink-faint` is never used for text.
+- Contrast: body at least 4.5:1 and large at least 3:1 (all current text tokens pass on `--bg` and `--bg-raised`; see the ratios above).
+
+## 3D rendering
+The owner's requirement: realistic and high quality. The scene is the art.
+- **Bodies:** real surface maps; each axis on its IAU pole direction; Earth rotated by sidereal time, so its day side matches the real clock, and its map is the Blue Marble for the month on the clock. Relief from elevation data on Earth, Mars and Mercury (exaggerated ×3 on Mars and ×1.5 on Mercury, whose sharper elevation model needs less; credited as such), faded out over the last 3° around each pole. Earth: sun glint on open water only, cloud shadows, city lights only on the night side, under the clouds. Thin air shells sized to each atmosphere (Venus, Earth, Mars, Uranus, Neptune), blue at the limb with a narrow warm band at the terminator. Saturn's rings in its equatorial plane; the rings shadow the globe and the globe shadows the rings.
+- **Light:** the Sun is the only light, computed in each body's shader as parallel sunlight (irradiance 1.02). Rocky bodies use Lommel–Seeliger shading (bright to the limb, like real photos), gas giants Minnaert limb darkening, the Sun Eddington limb darkening. Ambient 0.006, so night sides stay dark. ACES filmic tone mapping at exposure 1.05, 4× multisampling (2× at device pixel ratio 2).
+- **Bloom:** only the Sun gets it (HDR color, bloom threshold 0.92, strength 0.85). Nothing in the UI glows.
+- **Living surfaces:** the Sun is an orange white-light photosphere: moving convection cells with darker lanes (much larger and faster than real granules), strongest at the disk's centre and gone at the limb, under Eddington limb darkening. Its map keeps only a faint trace of large-scale mottling (its own colour and bright patches clipped to a hot spot). A camera stops down close to the Sun, so its brightness eases from 2.4 at 10 radii and beyond to 1.3 at 1.5 radii; it keeps its contrast instead of clipping to white. The corona has a few broad streamers along the Sun's equator and short faint plumes at the poles, as in eclipse photos, turning slowly; close up it hugs the visible limb so the sky behind the UI stays dark, and the label backing treats its glow as part of the Sun. Earth's clouds drift slowly east (0.003 rad/s, one turn in about 35 minutes) and change shape as they go; their shadows follow. Jupiter's bands churn (the map warped by slowly changing noise, mostly along the bands); Saturn's are too soft to show it, so they don't. When the Sun is behind a planet with air, a thin warm ring lights the limb, brightest on the Sun's side. All of it runs on one shared clock of real seconds, sped up, that only ever moves smoothly: it pauses while the tab is hidden and never wraps. It is not real time; the About sheet says so. Ground rotation and positions stay on the real clock.
+- **Sky:** a galactic star map rotated into the ecliptic frame with the J2000 matrix, centered on the camera so stars sit at infinity. After tone mapping, every pixel is lifted to at least `--bg`, so the empty sky is the page's warm near-black, never `#000`.
+- **Motif in the scene:** orbit hairlines in `--scene-orbit`, and day ticks in `--scene-tick` for 30 days either side of the shown day (longer every 10th day). Ticks within 1.8 radii of the body are left out: the body marks today, and ticks bunched on an enlarged disk read as rings. A body's own orbit and ticks hide when the camera is within 30 radii of it.
+- **Honest scale:** distances use a square-root scale and planet sizes are enlarged. Say so in the scale note (bottom-right at 768 px and up; in the info sheet on phones).
+- **Textures:** KTX2 (ETC1S color, UASTC normals), built by `npm run textures`. 1k maps for every body in the overview; the selected body and the one before it load the largest tier the device takes: 8k where the GPU allows 8192 px textures and the device reports 4 GB of memory or more, otherwise 4k. Jupiter, Saturn, Venus and the Sun top out at 4k, Uranus and Neptune at 2k (no better maps exist). Credit every source in the about sheet.
+- **Zoom limit:** the camera may come no closer than the distance where the loaded map still gives one texel per device pixel at the disk's center.
+- **Phone budget:** pixel ratio capped at 2; 64×32-segment spheres except the selected body (256×128); bloom at half resolution.
 
 ## Motion
-- One staggered page-load reveal. No fade-up on every section.
-- Hover = color or underline change. Never scale.
+- **One page-load reveal:** the scene fades in from `--bg` (Sun first), then the clock, rail and ruler appear in a staggered sequence over `--dur-reveal`. Nothing else animates in.
+- **Camera flights:** `--dur-flight` with cubic ease-out. The camera keeps following the selected body as time moves.
+- **The clock ticks:** digits swap each second in place, with no roll or fade.
+- **Ruler:** dragging moves time directly under the finger, with no snapping except to NOW.
+- **Hover** changes color only, never scale.
 - No bounce or elastic easing. No scrolljacking.
-- Respect `prefers-reduced-motion`: reveal becomes instant.
+- **Surface motion:** see Living surfaces under 3D rendering. Slow and continuous, never pulsing.
+- **`prefers-reduced-motion`:** the reveal is instant, camera flights become cuts, clouds and planets stop spinning, and the living surfaces freeze (one still frame). The clock still ticks, because it's data, not decoration.
+
+## Sound (owner's choice, kept after a listen 2026-12-15)
+- **Off by default.** The masthead switch turns it on; the choice is remembered, and a remembered "on" waits for the visit's first click, tap or key press (browsers block audio before one). Silent in a background tab.
+- **One loop per body**, designed for Cosmoscope and synthesized in the browser (`src/audio/recipes.ts`): the Sun burning, Mercury's hot rock ticking, Venus's thunder and acid drizzle, Earth's crowd, laughter, fairground waltz and birds, Mars's wind and sand, Jupiter's storm, lightning and radio whistlers, Saturn's ice chimes, Uranus's cold chord, Neptune's howling wind. All loops are levelled to the same loudness.
+- **Fly-in:** a whoosh, then the new loop crossfades in over 1.2 s.
 
 ## Signature
-- **The one idea:** <from the brief>
-- **Signature feature:** <e.g. a live counter, a before/after slider, a working demo>
-- **Repeated motif:** <dots / paper / stamps / blueprint lines> — used in the art, one display moment, and the labels.
-- **Imagery:** the owner's own photos and work first. Then public-domain art (e.g. The Met Open Access / CC0) treated in the brand color, each with a small credit caption. No stock photos.
+- **The one idea:** Everything is where it is right now.
+- **Signature feature:** the Now Ruler (see `docs/brief.md`, `docs/idea.md`).
+- **Repeated motif:** graduation ticks, one per day. They appear on orbits in the scene, as the Now Ruler, as tick brackets around label values (`┤ … ├`), and in the selection corner brackets. One display moment: the clock's seconds tick with the ruler.
+- **Imagery:** the realistic scene and NASA/JPL photos (public domain, credited "NASA/JPL-Caltech" and so on). Historical art (Galileo 1610, Trouvelot 1877, Pale Blue Dot) is shown as a warm-white-on-black duotone (`--ink` on `--bg`), never in amber, because amber is for now. Each image gets a small credit caption. No stock.
 
 ## Defaults and bans
 Why each of these is listed, and what to do instead: `docs/LOOK.md`.
@@ -101,9 +156,7 @@ Any of these can be the right call. None of them may be used *because it's the d
 **Fine when they fit:** mesh/aurora backgrounds, bento grids, glassmorphism.
 
 ### Chosen on purpose
-<One line per default used, e.g.:>
-- <White page background: the product screenshots are the color; everything else stays quiet. Text is tinted near-black, borders tinted gray.>
-- <Inter for body and UI: the product is a dense data tool, and Inter's tabular figures and x-height hold up at 13 px. Display is <font>.>
+- Glow on a dark background, in the 3D scene only: bloom and the corona on the Sun, and atmosphere rims on planets with air. This is how a camera actually records the Sun and an atmosphere, and the brief requires a realistic scene. Never on UI text, borders, buttons or labels.
 
 ### Hard bans
 Almost never right, whatever the brief:
@@ -114,5 +167,10 @@ Almost never right, whatever the brief:
 - Bounce/elastic easing; scrolljacking; animating every element
 - Mixed padding, near-miss alignment, text overflow
 - Filler copy: "Unleash", "Supercharge", "Seamless", "Elevate", "Empower", "Journey", "Boost your workflow"; any line a competitor could use unchanged
+- **Cosmoscope-specific:**
+  - Amber used for anything except "now".
+  - Sci-fi display fonts (Orbitron, Exo, Audiowide).
+  - Cyan HUD color schemes or frosted-glass panels over the scene.
+  - Fake data: no hard-coded positions, distances or times in committed code. Every number comes from a source with a timestamp.
 
 Add to either tier when a new default shows up. The fingerprint moves over time.

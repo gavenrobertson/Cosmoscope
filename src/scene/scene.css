@@ -1,0 +1,36 @@
+.scene { position: absolute; inset: 0; touch-action: none; background: var(--bg); }
+.scene canvas { display: block; }
+
+/* Planet labels: tracked uppercase, tick brackets around the value, a leader line. */
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label {
+  position: absolute; top: 0; left: 0; white-space: nowrap; visibility: hidden;
+  display: flex; gap: var(--space-2);
+  font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em;
+}
+.label::before {
+  content: ""; position: absolute; left: -10px; top: calc(100% + 7px); width: 13px; height: 1px;
+  background: var(--ink-soft); transform: rotate(-45deg); transform-origin: left center;
+}
+.label { --backing-x: var(--space-2); --backing-y: var(--space-1); }
+.label.is-left::before { left: auto; right: -10px; transform: rotate(45deg); transform-origin: right center; }
+.label.is-below::before { top: -7px; transform: rotate(45deg); }
+.label.is-left.is-below::before { transform: rotate(-45deg); }
+.label.is-short .label-val { display: none; }
+.label-name { color: var(--ink); }
+.label-val { color: var(--ink-soft); }
+.label-val:empty { display: none; }
+.label-val::before { content: "┤ "; }
+.label-val::after { content: " ├"; }
+
+/* Selection: corner brackets in --ink (amber is reserved for now). */
+.mark { position: absolute; top: 0; left: 0; pointer-events: none; visibility: hidden; }
+.mark i { position: absolute; width: 7px; height: 7px; border: 0 solid var(--ink); }
+.mark .tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+.mark .tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+.mark .bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+.mark .br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene canvas { animation: reveal var(--dur-reveal) var(--ease-out) both; }
+}

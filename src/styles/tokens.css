@@ -1,0 +1,51 @@
+/* Design tokens: copied from docs/DESIGN.md. Change them there first. */
+:root {
+  --bg:         oklch(14% 0.01 60);
+  --bg-raised:  oklch(18% 0.01 60);
+  --ink:        oklch(93% 0.01 80);
+  --ink-soft:   oklch(68% 0.01 70);
+  --ink-faint:  oklch(46% 0.01 70);
+  --line:       oklch(32% 0.01 60);
+  --accent:     oklch(80% 0.16 75);
+  --accent-ink: oklch(25% 0.06 70);
+
+  --scene-orbit: oklch(38% 0.01 70);
+  --scene-tick:  oklch(66% 0.01 70);
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body:    "Barlow", system-ui, sans-serif;
+  --font-mono:    "Martian Mono", ui-monospace, monospace;
+
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 20px;
+  --space-5: 32px; --space-6: 52px; --space-7: 84px;
+
+  --ruler-h: 64px;
+  --masthead-h: 64px;
+  --rail-w:  280px;
+  --inset:   var(--space-5);
+
+  --radius-none: 0;
+
+  --ease-out:   cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast:   150ms;
+  --dur-reveal: 600ms;
+  --dur-flight: 1400ms;
+
+  /* Scene framing, read by the renderer: how far out the home view frames (scene
+     units), and how far to shift the scene's center into the space the UI leaves free
+     (fractions of the canvas). */
+  --scene-frame: 25;
+  --scene-shift-x: 0.07;
+  --scene-shift-y: 0.08;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --ruler-h: 56px;
+    --masthead-h: 48px;
+    --inset: var(--space-4);
+    --scene-frame: 14;
+    --scene-shift-x: 0;
+    --scene-shift-y: -0.04;
+  }
+}
