@@ -56,7 +56,7 @@ Built in four steps, one at a time, each screenshotted and reviewed before the n
 - Credits sheet: one line per sound
 
 ## Decided
-- **Sound (owner, 2026-12-15):** designed effects first, on trial. If they're not good enough, real NASA recordings. Built first, ahead of steps 1–3: synthesized in the browser with Web Audio, so there are no files to license and nothing extra to download. Each loop takes 0.2–6.5 s to generate in the cloud test browser, only once sound is on and only for the bodies visited.
+- **Sound (owner, 2026-12-15):** designed effects, tried first and kept after the owner listened (2026-12-15). NASA recordings are no longer planned. Built first, ahead of steps 1–3: synthesized in the browser with Web Audio, so there are no files to license and nothing extra to download. Each loop takes 0.2–6.5 s to generate in the cloud test browser, only once sound is on and only for the bodies visited.
 
 ## Risks / open questions
 - **Sound direction:** real NASA recordings (recommended) or designed effects? The brief's tone currently rules out the second.
