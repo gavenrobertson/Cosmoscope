@@ -79,7 +79,7 @@
 .credits { display: grid; gap: var(--space-2); }
 .credits dl { display: grid; gap: var(--space-1); }
 .credits dt { font: 500 13px/1.3 var(--font-body); text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink); margin-top: var(--space-2); }
-.credits dd { font: 400 14px/1.5 var(--font-body); color: var(--ink-soft); }
+.credits dd { font: 400 16px/1.5 var(--font-body); color: var(--ink-soft); }
 .credits a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .credits a:hover { text-decoration-color: var(--ink); }
 

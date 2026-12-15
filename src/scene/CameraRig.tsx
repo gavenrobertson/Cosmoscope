@@ -31,7 +31,6 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
 
 interface Flight { t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3 }
 
-/** Home framing, flights to the selected body, following it through time, and the view offset. */
 /**
  * Horizontal scene shift, as a fraction of the canvas width: the `--scene-shift-x` token, but at
  * least enough to center the scene in the space left of the rail where the rail is beside it
@@ -43,6 +42,7 @@ function shiftX(width: number) {
   return Math.max(token, (tokenNumber("--rail-w") + tokenNumber("--inset")) / (2 * width));
 }
 
+/** Home framing, flights to the selected body, following it through time, and the view offset. */
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
@@ -101,7 +101,7 @@ export function CameraRig() {
         const dir = arrival(sel.group.position, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null);
         // Portrait screens need more distance to fit the body across the width.
         // Fit the disk to the width the rail leaves free, so it never sits under the rail.
-        const fit = Math.min(1, camera.aspect * 1.6 * (1 - 2 * shiftX(innerWidth)));
+        const fit = Math.min(1, camera.aspect * 1.6 * (1 - 2 * shiftX(size.width)));
         const dist = (sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit;
         flyDist.current = dist;
         start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);

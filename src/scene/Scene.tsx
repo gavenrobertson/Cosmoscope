@@ -1,4 +1,4 @@
-import { Suspense, useRef } from "react";
+import { Component, Suspense, useRef, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -15,6 +15,14 @@ import { registry } from "./registry";
 import "./scene.css";
 
 const tmp = new THREE.Vector3();
+
+/** If the bodies or the sky throw, keep the rest of the scene (orbits, labels, camera) running. */
+class Contain extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error("Scene content failed", e); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
 
 /** The full-bleed live solar system. Tap a body (within 32 px) to fly to it. */
 export function Scene() {
@@ -60,11 +68,13 @@ export function Scene() {
           if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __camera: camera, __registry: registry });
         }}
       >
-        <Suspense fallback={null}>
-          <Sky />
-          <Bodies />
-          <DetailDirector selected={selected} />
-        </Suspense>
+        <Contain>
+          <Suspense fallback={null}>
+            <Sky />
+            <Bodies />
+            <DetailDirector selected={selected} />
+          </Suspense>
+        </Contain>
         <Orbits />
         <OrbitControls makeDefault enableDamping minDistance={1.2} maxDistance={600} />
         <Clockwork />

@@ -5,26 +5,31 @@ import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
 import { displayTime } from "../state/store";
 import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, bindSpace, setNormalMap } from "./shaders";
-import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, maxTier, OVERVIEW } from "./textures";
+import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
 const SEGMENTS = { overview: [64, 32], high: [256, 128] } as const;
 
 // Overview maps for every body, loaded before the scene shows (the reveal never shows a blank planet).
-type Overview = { color: Map<string, THREE.Texture>; night?: THREE.Texture; clouds?: THREE.Texture; ring?: THREE.Texture };
-let overview: Promise<Overview> | null = null;
+// A map that fails to load comes back as the gray stand-in, so this never rejects.
+type Overview = { month: number; color: Map<string, THREE.Texture>; night: THREE.Texture; clouds: THREE.Texture; ring?: THREE.Texture };
+let overview: { gl: THREE.WebGLRenderer; maps: Promise<Overview> } | null = null;
 function loadOverview(gl: THREE.WebGLRenderer) {
-  return (overview ??= initTextures(gl).then(async () => {
+  if (overview?.gl === gl) return overview.maps;
+  const maps = initTextures(gl).then(async () => {
     const month = displayTime().getUTCMonth();
     const keys = BODIES.map((b) => colorKey(b.id, month));
+    const tier = (k: string) => loadMap(k, pickTier(k, OVERVIEW));
     const [colors, night, clouds, ring] = await Promise.all([
-      Promise.all(keys.map((k) => loadMap(k, pickTier(k, OVERVIEW)))),
-      loadMap("Earth/night", OVERVIEW),
-      loadMap("Earth/clouds", OVERVIEW),
+      Promise.all(keys.map(tier)),
+      tier("Earth/night"),
+      tier("Earth/clouds"),
       loadPng("/textures/Saturn/ring.png"),
     ]);
-    return { color: new Map(keys.map((k, i) => [k, colors[i]])), night, clouds, ring };
-  }));
+    return { month, color: new Map(keys.map((k, i) => [k, colors[i]])), night, clouds, ring };
+  });
+  overview = { gl, maps };
+  return maps;
 }
 
 /** Every body. Suspends until the overview maps are in. */
@@ -45,7 +50,8 @@ function buildBody(def: BodyDef, maps: Overview) {
   group.add(tilt);
   tilt.add(spin);
 
-  let month = displayTime().getUTCMonth();
+  // Starts on the month the overview loaded; setTime catches up if the clock is elsewhere now.
+  let month = maps.month;
   const geometries = new Map<DetailLevel, THREE.SphereGeometry>();
   const sphere = (level: DetailLevel) => {
     let g = geometries.get(level);
@@ -56,7 +62,7 @@ function buildBody(def: BodyDef, maps: Overview) {
   const ringR = look.ring && [look.ring[0] * def.radius, look.ring[1] * def.radius] as const;
   const material = planetMaterial({
     shading: look.shading,
-    map: maps.color.get(colorKey(def.id, month))!,
+    map: maps.color.get(colorKey(def.id, month))!, // loaded for every body in this month
     minnaert: look.minnaert,
     lunar: look.lunar,
     haze: look.haze,
@@ -70,7 +76,7 @@ function buildBody(def: BodyDef, maps: Overview) {
   if (look.earth) {
     material.uniforms.uNight.value = maps.night;
     material.uniforms.uClouds.value = maps.clouds;
-    const cm = cloudMaterial(maps.clouds!);
+    const cm = cloudMaterial(maps.clouds);
     clouds = new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS.overview), cm);
     bindSpace(clouds, cm);
     spin.add(clouds); // fixed to the ground: the cloud map is a snapshot, not live weather
@@ -91,8 +97,9 @@ function buildBody(def: BodyDef, maps: Overview) {
   // Detail: which tier of each map is showing, and swaps between tiers.
   let level: DetailLevel = "overview";
   let token = 0;
-  let shown: Record<string, Slot> = { color: { key: colorKey(def.id, month), size: OVERVIEW } };
-  let texWidth = OVERVIEW;
+  const first = colorKey(def.id, month);
+  let shown: Record<string, Slot> = { color: { key: first, size: pickTier(first, OVERVIEW) } };
+  let texWidth = shown.color.size;
 
   function wanted(): Record<string, Slot> {
     const tier = (key: string, high: number) => ({ key, size: pickTier(key, level === "high" ? high : OVERVIEW) });
@@ -111,9 +118,23 @@ function buildBody(def: BodyDef, maps: Overview) {
   async function refresh() {
     const my = ++token;
     const want = wanted();
+    // A tier that fails to load falls back to the overview tier; a failed normal or ocean map drops out.
+    const load = async (name: string, s: Slot) => {
+      const t = await loadMap(s.key, s.size);
+      if (!isMissing(t) || s.size <= OVERVIEW) return t;
+      if (name === "normal" || name === "ocean") { delete want[name]; return undefined; }
+      want[name] = { key: s.key, size: pickTier(s.key, OVERVIEW) };
+      return loadMap(s.key, want[name].size);
+    };
     const entries = Object.entries(want);
-    const textures = await Promise.all(entries.map(([, s]) => loadMap(s.key, s.size)));
-    if (my !== token) return; // a newer request won
+    const textures = await Promise.all(entries.map(([name, s]) => load(name, s)));
+    if (my !== token) {
+      // A newer request won. Free what this one loaded unless it's showing or still wanted.
+      const latest = wanted();
+      const keep = (s: Slot) => [...Object.values(shown), ...Object.values(latest)].some((o) => o.key === s.key && o.size === s.size);
+      for (const s of Object.values(want)) if (!keep(s)) releaseMap(s.key, s.size);
+      return;
+    }
     const t = Object.fromEntries(entries.map(([name], i) => [name, textures[i]]));
     material.uniforms.uMap.value = t.color;
     if (look.earth) {

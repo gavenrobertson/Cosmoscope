@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBLIQUITY } from "./looks";
-import { initTextures, loadMap, pickTier } from "./textures";
+import { initTextures, isMissing, loadMap, pickTier } from "./textures";
 
 // Galactic-coordinate star map (south at the top, longitude increasing leftward),
 // rotated into the ecliptic frame with the J2000 galactic matrix.
@@ -38,7 +38,7 @@ export function Sky() {
     initTextures(gl)
       .then(() => loadMap("Sky/stars", pickTier("Sky/stars", 4096)))
       .then((map) => {
-        if (!live) return;
+        if (!live || isMissing(map)) return; // no stars beats a gray sphere
         (mesh.material as THREE.MeshBasicMaterial).map = map;
         (mesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
         mesh.visible = true;

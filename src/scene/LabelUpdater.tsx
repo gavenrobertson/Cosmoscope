@@ -39,6 +39,7 @@ export function LabelUpdater() {
     const sel = registry.bodies[selected];
     const hostRect = host.getBoundingClientRect();
     const placed: Box[] = [];
+    const labelBoxes = new Map<HTMLElement, Box>();
     let markBox: Box | null = null;
 
     if (sel && registry.mark) {
@@ -79,7 +80,7 @@ export function LabelUpdater() {
       el.classList.toggle("is-left", box.x < p.x);
       el.classList.toggle("is-selected", id === selected);
       el.style.transform = show ? `translate(${Math.round(box.x)}px, ${Math.round(box.y)}px)` : "translate(0, 0)";
-      if (show) placed.push(box);
+      if (show) { placed.push(box); labelBoxes.set(el, box); }
     }
 
     // Backing (DESIGN.md, --bg-raised): UI gets a solid panel only while the selected body's disk,
@@ -113,16 +114,20 @@ export function LabelUpdater() {
       }
     }
     const M = 8; // px of sky kept between a planet and unbacked text
-    backed.forEach((el) => {
-      let on = false;
-      if (disk && el.style.visibility !== "hidden") {
-        const b = el.getBoundingClientRect();
-        const x0 = b.left - hostRect.left - M, y0 = b.top - hostRect.top - M, x1 = x0 + b.width + 2 * M, y1 = y0 + b.height + 2 * M;
-        const cx = Math.min(Math.max(disk.x, x0), x1), cy = Math.min(Math.max(disk.y, y0), y1);
-        on = Math.hypot(cx - disk.x, cy - disk.y) < disk.r || ring.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
+    // Read every box before toggling any class, so the toggles don't force a layout per element.
+    // Labels use the boxes placed above; a hidden label is never backed.
+    const states = Array.from(backed, (el) => {
+      if (!disk || el.style.visibility === "hidden") return false;
+      let b = labelBoxes.get(el);
+      if (!b) {
+        const r = el.getBoundingClientRect();
+        b = { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height };
       }
-      el.classList.toggle("is-backed", on);
+      const x0 = b.x - M, y0 = b.y - M, x1 = b.x + b.w + M, y1 = b.y + b.h + M;
+      const cx = Math.min(Math.max(disk.x, x0), x1), cy = Math.min(Math.max(disk.y, y0), y1);
+      return Math.hypot(cx - disk.x, cy - disk.y) < disk.r || ring.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
     });
+    backed.forEach((el, i) => el.classList.toggle("is-backed", states[i]));
   }, 2);
   return null;
 }

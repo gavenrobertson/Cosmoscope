@@ -132,8 +132,8 @@ await pool(jobs, JOBS, async (j) => {
         return;
       } catch { console.log(`retry ${j.body}/${j.map}-${size} below quality ${q}`); }
     }
+    fs.rmSync(`${out}.part`, { force: true }); // this size failed at every quality
   }
-  fs.rmSync(`${file(sizes.at(-1))}.part`, { force: true });
   failed.push(`${j.body}/${j.map}-${j.size}`);
 });
 
@@ -143,8 +143,8 @@ const ring = path.join(SRC, "sss-saturn-ring.png"), ringOut = path.join(OUT, "Sa
 if (fs.existsSync(ring) && !newer(ringOut, ring)) {
   const { default: sharp } = await import("sharp");
   fs.mkdirSync(path.dirname(ringOut), { recursive: true });
-  const { height } = await sharp(ring).metadata();
-  await sharp(ring).extract({ left: 0, top: Math.floor(height / 2) - 2, width: 8192, height: 4 })
+  const { width, height } = await sharp(ring).metadata();
+  await sharp(ring).extract({ left: 0, top: Math.floor(height / 2) - 2, width, height: 4 })
     .resize(4096, 4, { fit: "fill", kernel: "lanczos3" }).png().toFile(ringOut);
 }
 
