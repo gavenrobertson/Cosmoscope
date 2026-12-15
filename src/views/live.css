@@ -15,6 +15,9 @@
 .live-dot { width: 7px; height: 7px; background: var(--accent); }
 .about-btn { margin-left: var(--space-3); color: var(--ink); text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .about-btn:hover { text-decoration-color: var(--ink); }
+/* Sound switch: the state is in the words ("Sound off"), and on phones, where only "Sound" fits, in the underline. */
+.sound-btn { margin-left: var(--space-3); color: var(--ink-soft); text-transform: uppercase; }
+.sound-btn:hover, .sound-btn[aria-pressed="true"] { color: var(--ink); }
 
 /* Selected body: right rail. */
 /* Pinned to the top, not centred, so the readouts don't jump when a body's actions row comes or goes. */
@@ -136,6 +139,9 @@
   .brand { font-size: 11px; letter-spacing: 0.28em; }
   .source-name { display: none; }
   .about-btn { margin-left: var(--space-1); }
+  .sound-btn { margin-left: var(--space-1); }
+  .sound-state { display: none; }
+  .sound-btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
   .source-verb { display: none; }
   .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; gap: var(--space-2); padding-top: var(--space-2); }
   /* Under the masthead the rail's backing is a full-width band, so the two read as one panel:

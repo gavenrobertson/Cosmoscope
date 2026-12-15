@@ -30,7 +30,7 @@ Built in four steps, one at a time, each screenshotted and reviewed before the n
 
 ### 4. Sound (needs your decision; see open questions)
 - **Off by default.** Browsers block sound until the visitor clicks, and many people browse on silent anyway. A `SOUND` switch in the masthead turns it on, and the choice is remembered.
-- When you fly to a body, its sound fades in under a second and crossfades from the last one. It stays quiet and loops seamlessly.
+- When you fly to a body, its sound fades in under a second and crossfades from the last one. It stays quiet and loops with no audible seam.
 - A small caption in the rail says what you're hearing and where it came from.
 - **Recommended source: real recordings and sonifications of space data from NASA (public domain), so the sound tells the truth like the rest of the site.** Candidates to verify, one per body:
   - Sun: SOHO helioseismology, the Sun's acoustic "hum"
@@ -54,6 +54,9 @@ Built in four steps, one at a time, each screenshotted and reviewed before the n
 - `docs/DESIGN.md`: motion rules, sound section, logo
 - `docs/copy.md`: loading and sound microcopy, sound captions
 - Credits sheet: one line per sound
+
+## Decided
+- **Sound (owner, 2026-12-15):** designed effects first, on trial. If they're not good enough, real NASA recordings. Built first, ahead of steps 1–3: synthesized in the browser with Web Audio, so there are no files to license and nothing extra to download. Each loop takes 0.2–6.5 s to generate in the cloud test browser, only once sound is on and only for the bodies visited.
 
 ## Risks / open questions
 - **Sound direction:** real NASA recordings (recommended) or designed effects? The brief's tone currently rules out the second.

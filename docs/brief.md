@@ -18,6 +18,7 @@ The single thing a visitor must be able to do first, within one tap on mobile:
 
 ## Tone
 Three words: awed, quiet, precise.
+Sound (owner, 2026-12-15): designed effects per planet (the Sun's fire, Earth's crowd and fairground) on trial, off by default; real NASA recordings if they don't hold up.
 Not this: a cartoon space game, a hype-driven "explore the cosmos!" landing page, or a cluttered data dashboard.
 
 ## The one idea

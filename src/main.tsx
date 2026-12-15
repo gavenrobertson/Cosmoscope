@@ -11,8 +11,10 @@ import "./styles/base.css";
 import { App } from "./App";
 import { initRouter } from "./state/router";
 import { subscribe } from "./state/store";
+import { startSound } from "./audio/engine";
 
 subscribe(initRouter());
+startSound();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

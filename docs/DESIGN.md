@@ -112,6 +112,12 @@ The owner's requirement: realistic and high quality. The scene is the art.
 - No bounce or elastic easing. No scrolljacking.
 - **`prefers-reduced-motion`:** the reveal is instant, camera flights become cuts, and clouds and planets stop spinning. The clock still ticks, because it's data, not decoration.
 
+## Sound (trial, owner's choice 2026-12-15)
+- **Off by default.** The masthead switch turns it on; the choice is remembered, and a remembered "on" waits for the visit's first click, tap or key press (browsers block audio before one). Silent in a background tab.
+- **One loop per body**, designed for Cosmoscope and synthesized in the browser (`src/audio/recipes.ts`): the Sun burning, Mercury's hot rock ticking, Venus's thunder and acid drizzle, Earth's crowd, laughter, fairground waltz and birds, Mars's wind and sand, Jupiter's storm, lightning and radio whistlers, Saturn's ice chimes, Uranus's cold chord, Neptune's howling wind. All loops are levelled to the same loudness.
+- **Fly-in:** a whoosh, then the new loop crossfades in over 1.2 s.
+- If the designed sounds don't hold up, they're replaced by NASA recordings and sonified data (see `docs/plans/arrival-and-life.md`).
+
 ## Signature
 - **The one idea:** Everything is where it is right now.
 - **Signature feature:** the Now Ruler (see `docs/brief.md`, `docs/idea.md`).

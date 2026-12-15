@@ -15,6 +15,8 @@ export interface State {
   offsetMs: number;
   sheet: Sheet;
   layers: { spacecraft: boolean; lightDelay: boolean };
+  /** Sound on (src/audio/engine.ts). Remembered between visits; off until the visitor turns it on. */
+  sound: boolean;
 }
 
 let state: State = {
@@ -24,6 +26,7 @@ let state: State = {
   offsetMs: 0,
   sheet: null,
   layers: { spacecraft: false, lightDelay: false },
+  sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
 };
 const listeners = new Set<() => void>();
 
