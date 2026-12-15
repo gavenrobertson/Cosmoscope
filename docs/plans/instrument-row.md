@@ -53,9 +53,21 @@ It replaces the `[ READOUTS × 3 ]` placeholder box. The render audit flagged th
 - **Earth's row** measures from the Sun, since Earth is where the visitor is. The `FROM SUN` label says so. The headline sentence (a later plan) can say "You are here" in words.
 
 ## Done when
-- [x] Screenshots at 375 / 768 / 1440 reviewed with Mars, Saturn, Neptune, the Sun and Earth selected, plus a scrubbed state (+30 days). The row fits at every width (content width equals the rail's: 280 px, 335 px on phones), including the widest case, Neptune: `4.45 B KM · 4 h 07 m · RECEDING 29.8 KM/S`.
+- [x] Screenshots at 375 / 768 / 1440 reviewed with Mars, Saturn, Neptune, the Sun and Earth selected, plus a scrubbed state (+30 days). The row fits at every width (content width equals the rail's: 280 px, 335 px on phones), including the widest case, Neptune: `4.45 B KM · 4 H 07 MIN · RECEDING 29.8 KM/S`, and a constructed worst case with a two-digit light time (`22 MIN 18 S`).
 - [x] Values checked against JPL Horizons for Mars at 2026-12-15 15:24 UTC: Horizons gives 1.0499507 AU (157.070 M km) and −14.913 km/s; the app gives 157.087 M km and −14.914 km/s. Both display as `157.1 M KM` and `CLOSING 14.9 KM/S`.
 - [x] `scripts/slop-scan.sh` clean; `tsc` and build pass
 - [x] Defaults and bans checked by eye: no box, no card, no amber
 - [x] Real copy in (labels and formats recorded in copy.md)
 - [x] Reduced motion unaffected (nothing animates); no new focus stops; labels use `--ink-soft` (6.9:1 on `--bg`, 6.5:1 on `--bg-raised`)
+
+## Fixed after review
+A fresh code review found seven issues, all fixed:
+- Light-time units are `MIN`, `S` and `H` (was `M`, which read as "million" next to `M KM`).
+- Values and units are separated by literal spaces, so screen readers and copy-paste get `157.1 M km`, not `157.1M km`.
+- A rate that rounds to zero is labelled `RANGE RATE` (Earth at perihelion would have read `CLOSING 0.00`).
+- Decimals are chosen after rounding, so the rate doesn't jump from `1.00` to `1.0`.
+- Light time is rounded down, as copy.md says.
+- The row can wrap as a fallback (it doesn't at any width today).
+- The Details sheet's headline copy is hidden from 768 px up.
+
+To keep the wider units inside 280 px, the spaces are set in the body face and the gap between cells is `--space-2`.

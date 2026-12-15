@@ -20,19 +20,19 @@ export function Readouts({ id }: { id: BodyId }) {
     <dl className="readouts">
       <div>
         <dt className="label-mono">{r.fromSun ? "From Sun" : "From Earth"}</dt>
-        <dd><span className="readout-val">{dist}</span><span className="readout-unit">{distUnit}</span></dd>
+        <dd><span className="readout-val">{dist}</span> <span className="readout-unit">{distUnit}</span></dd>
       </div>
       <div>
         <dt className="label-mono">Light time</dt>
         <dd>
-          {lightTimeParts(r.lightSec).map(([v, u]) => (
-            <Fragment key={u}><span className="readout-val">{v}</span><span className="readout-unit">{u}</span></Fragment>
+          {lightTimeParts(r.lightSec).map(([v, u], i) => (
+            <Fragment key={u}>{i > 0 && " "}<span className="readout-val">{v}</span> <span className="readout-unit">{u}</span></Fragment>
           ))}
         </dd>
       </div>
       <div>
         <dt className="label-mono">{rate.word}</dt>
-        <dd><span className="readout-val">{rate.value}</span><span className="readout-unit">km/s</span></dd>
+        <dd><span className="readout-val">{rate.value}</span> <span className="readout-unit">km/s</span></dd>
       </div>
     </dl>
   );
