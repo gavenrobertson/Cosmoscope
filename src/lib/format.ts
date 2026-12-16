@@ -19,7 +19,9 @@ const UNIT = { imperial: { d: "mi", word: "miles" }, metric: { d: "km", word: "k
 export function distParts(km: number, units: Units): [string, string, string] {
   const v = units === "imperial" ? km / KM_PER_MI : km;
   const u = UNIT[units];
-  return v >= 1e9 ? [(v / 1e9).toFixed(2), `B ${u.d}`, `billion ${u.word}`] : [(v / 1e6).toFixed(1), `M ${u.d}`, `million ${u.word}`];
+  // Rounded before the unit is chosen, so 999.97 million reads 1.00 billion, never 1000.0 million.
+  const m = (v / 1e6).toFixed(1);
+  return Number(m) < 1000 ? [m, `M ${u.d}`, `million ${u.word}`] : [(v / 1e9).toFixed(2), `B ${u.d}`, `billion ${u.word}`];
 }
 /** The same figure on one line, for the scene labels: "157.1 M km". */
 export const distShort = (km: number, units: Units) => { const [v, u] = distParts(km, units); return `${v} ${u}`; };

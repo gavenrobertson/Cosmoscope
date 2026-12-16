@@ -55,6 +55,12 @@ const noise = /* glsl */ `
     for (int k = 0; k < 4; k++) { s += a * gnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
     return s;
   }
+  // One granule layer: a rounded bright cell, brightest in its middle and darkening toward the
+  // edge, with a soft dark lane where two cells meet. About -0.55 in a lane to +0.45 at a centre.
+  float granule(vec2 w) {
+    float lane = smoothstep(0.0, 0.25, w.y - w.x);
+    return lane * (1.0 - 0.6 * smoothstep(0.0, 0.75, w.x)) - 0.55;
+  }
   // Earth's clouds change shape as they drift: their map is nudged by slowly changing noise.
   // n is a direction in the cloud deck's own frame.
   vec2 cloudWarp(vec3 n, float t) {
@@ -160,11 +166,16 @@ const fragment = /* glsl */ `
       float px = length(fwidth(n));
       float f1 = 1.0 - smoothstep(0.25, 0.9, px * 20.0);
       float f2 = 1.0 - smoothstep(0.25, 0.9, px * 56.0);
-      float cells = 0.0, fine = 0.0;
-      if (f1 > 0.0) { vec2 w = worley(n * 20.0 + warp * 1.5, uCellPhase.x); cells = (smoothstep(0.0, 0.5, w.y - w.x) - 0.5) * f1; }
-      if (f2 > 0.0) { vec2 w = worley(n * 56.0 + warp * 3.0, uCellPhase.y); fine = (smoothstep(0.0, 0.45, w.y - w.x) - 0.5) * f2; }
+      float f3 = 1.0 - smoothstep(0.25, 0.9, px * 150.0); // only right up close
+      float cells = 0.0, fine = 0.0, finest = 0.0;
+      // A small-scale wobble bends the cell edges, so they read as granules, not straight cracks.
+      vec3 wob = vec3(1.0, 0.7, -0.5) * gnoise(n * 70.0 + warp);
+      if (f1 > 0.0) cells = granule(worley(n * 20.0 + warp * 1.5 + wob * 0.18, uCellPhase.x)) * f1;
+      // The smaller layers vary brightness inside the cells; they don't draw more lanes.
+      if (f2 > 0.0) fine = (0.5 - smoothstep(0.0, 0.8, worley(n * 56.0 + warp * 3.0, uCellPhase.y).x)) * f2;
+      if (f3 > 0.0) finest = granule(worley(n * 150.0 + warp * 4.0 + wob * 0.5, uCellPhase.y + 1.7)) * f3;
       float patches = gnoise(n * 5.0 + warp + uTime * 0.03);
-      float surface = 1.0 + mu * (0.34 * cells + 0.12 * fine + 0.08 * patches);
+      float surface = 1.0 + mu * (0.4 * cells + 0.12 * fine + 0.14 * finest + 0.06 * patches);
       // The map keeps only a faint trace of its large-scale mottling: its colour and bright
       // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot.
       float m = clamp(dot(albedo, vec3(0.2126, 0.7152, 0.0722)) / 0.40, 0.5, 1.6);
@@ -210,7 +221,10 @@ const fragment = /* glsl */ `
       float ca = uCloudShift * 6.2832, cc = cos(ca), cs = sin(ca);
       vec2 cuv = vUv + toSun - vec2(uCloudShift, 0.0) + cloudWarp(vec3(cc * n.x - cs * n.z, n.y, cs * n.x + cc * n.z), uTime);
       float cloud = textureGrad(uClouds, vec2(fract(cuv.x), clamp(cuv.y, 0.0, 1.0)), dFdx(vUv), dFdy(vUv)).r;
-      color *= 1.0 - 0.5 * cloud * terminator;
+      // Only thick cloud casts a shadow you'd see from orbit; thin cloud just veils.
+      color *= 1.0 - 0.5 * smoothstep(0.35, 0.9, cloud) * terminator;
+      // Air scatters a little blue over the whole day side, so open ocean is never black.
+      color += uHaze * uSun * 0.05 * max(mu0, 0.0);
 
       // Sun glint on open water only.
       float water = uHasOcean > 0.5 ? texture2D(uOcean, vUv).r : 0.0;
@@ -378,7 +392,8 @@ export function atmosphereMaterial(color: [number, number, number], strength: nu
         float day = dot(n, uLight);
         float lit = smoothstep(-0.18, 0.2, day);
         float dusk = smoothstep(-0.15, 0.0, day) * (1.0 - smoothstep(0.0, 0.18, day));
-        vec3 c = mix(uColor, vec3(1.0, 0.5, 0.28), dusk * 0.55);
+        // A short step from blue to orange, so the band doesn't pass through mauve on the way.
+        vec3 c = mix(uColor, vec3(1.0, 0.5, 0.28), smoothstep(0.25, 0.75, dusk) * 0.55);
         // Backlit: with the Sun behind the planet, the air scatters light forward into a thin
         // ring, reddened by the long path through it and brightest on the side the light comes
         // from. Exactly behind, the ring is even all the way round.
@@ -388,7 +403,7 @@ export function atmosphereMaterial(color: [number, number, number], strength: nu
         float toward = max(dot(nt / max(length(nt), 1e-4), lt / max(ll, 1e-4)), 0.0);
         float side = mix(1.0, 0.15 + 0.85 * toward * toward, smoothstep(0.0, 0.3, ll));
         float thin = pow(1.0 - x, 8.0) * smoothstep(0.0, 0.12, x);
-        vec3 red = mix(vec3(1.0, 0.45, 0.2), uColor, 0.3);
+        vec3 red = mix(vec3(1.0, 0.45, 0.2), uColor, 0.1);
         gl_FragColor = vec4((c * rim * lit + red * thin * behind * side * 1.6) * uStrength, 1.0);
       }`,
     blending: THREE.AdditiveBlending,
@@ -412,6 +427,7 @@ export function coronaMaterial(size: number) {
       uSize: { value: size },
       uFall: { value: 3.4 },
       uLimb: { value: 1 },
+      uGain: { value: 1 },
       uPole: { value: new THREE.Vector2(0, 1) },
     },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -421,6 +437,7 @@ export function coronaMaterial(size: number) {
       uniform float uSize;
       uniform float uFall;
       uniform float uLimb;
+      uniform float uGain;
       uniform vec2 uPole;
       varying vec2 vUv;
       void main() {
@@ -432,11 +449,14 @@ export function coronaMaterial(size: number) {
         eq = mix(1.0, eq * eq, min(pl, 1.0)); // with the pole toward the camera, every direction is equatorial
         float streamer = 0.5 + 0.5 * gnoise(vec3(dir * 2.2, uTime * 0.03)); // a few broad ones
         float plume = 0.6 + 0.4 * gnoise(vec3(dir * 14.0, uTime * 0.02));
-        float reach = eq * streamer;
+        float reach = eq * streamer * streamer; // streamers and plumes carry the shape, not an even band
         float s = r - uLimb;
-        float glow = exp(-s * uFall * mix(1.8, 0.55, reach)) * smoothstep(-0.03, 0.03, s);
-        float b = glow * (0.35 + 0.65 * reach + 0.25 * (1.0 - eq) * plume);
-        vec3 col = vec3(1.0, 0.62, 0.32) * b * 0.75; // the bloom pass adds the soft glow
+        float glow = exp(-s * uFall * mix(1.8, 0.55, reach)) * smoothstep(-0.01, 0.05, s);
+        float b = glow * (0.1 + 0.9 * reach + 0.3 * (1.0 - eq) * plume);
+        // Warm against the limb, so it carries the disk's edge on with no seam and no paler ring;
+        // pearl further out, as in eclipse photos. The bloom adds the soft glow.
+        vec3 tone = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.9, 0.8), smoothstep(0.0, 0.6, s));
+        vec3 col = tone * b * 0.8 * uGain;
         gl_FragColor = vec4(col * (1.0 - smoothstep(uSize * 0.8, uSize, r)), 1.0);
       }`,
     blending: THREE.AdditiveBlending,
@@ -446,8 +466,8 @@ export function coronaMaterial(size: number) {
 }
 
 /** How far the corona's glow reaches, in multiples of the visible disk's radius, for the label backing. */
-export function coronaReach(fall: number, limb: number) {
-  // Brightest streamer (0.75 at the limb, falloff 0.55 x uFall) down to 0.04, about where 11 px
-  // text in --ink-soft still clears 4.5:1 against it.
-  return (limb + Math.log(0.75 / 0.04) / (fall * 0.55)) / limb;
+export function coronaReach(fall: number, limb: number, gain: number) {
+  // A typical streamer (falloff about 0.9 x uFall, peak about 0.8 x gain) down to 0.04, about where
+  // 11 px text in --ink-soft still clears 4.5:1, plus a quarter radius for the bloom around the disk.
+  return (limb + 0.25 + Math.max(Math.log((0.8 * gain) / 0.04), 0) / (fall * 0.9)) / limb;
 }

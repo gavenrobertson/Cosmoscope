@@ -5,7 +5,7 @@ The owner wants distances in imperial by default, with a way to switch to metric
 
 ## Approach
 - **Default imperial.** Distances in miles (`91.5 M MI`, `2.51 B MI`), range rate in miles per second (`0.11 MI/S`). Same rounding rules as metric: one decimal under a billion, two from a billion up; rate with two decimals under 1 and one from 1 up. Light time doesn't change.
-- **The switch:** a two-option text toggle, `MI · KM`, in the rail's actions row (beside Details on phones; its own row under the photos from 768 px up). Mono 11 px like the body list. The chosen unit is `--ink` and underlined, the other `--ink-soft`; hover changes color only. Each option is a button with `aria-pressed`, in a group labelled "Distance units". Targets at least 24 px tall.
+- **The switch:** a two-option text toggle, `MI · KM`, at the end of the rail's actions row (beside Details on phones; alone in that row, under the photos, from 768 px up; in short windows where Go to surface and Details fill the row, it wraps to its own line, right-aligned). Mono 11 px like the body list. The chosen unit is `--ink` and underlined, the other `--ink-soft`; hover changes color only. Each option is a button with `aria-pressed`, in a group labelled "Distance units". Targets at least 24 px tall.
 - **Remembered** in localStorage (`cosmoscope.units`), like the sound switch. Read once at start; no flash, because the first render already uses it.
 - **Everything with a distance follows it:** the readouts, the scene labels (`SUN ┤ 91.5 M MI ├`), and what screen readers hear ("million miles", "miles per second").
 - 1 mile = 1.609344 km exactly.
