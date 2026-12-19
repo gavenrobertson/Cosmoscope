@@ -12,7 +12,8 @@
 .masthead[data-backing]::after { border-width: 0 0 1px; } /* a band, like the ruler's */
 .brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
 .source { display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
-.live-dot { width: 7px; height: 7px; background: var(--accent); }
+.live-dot { width: 7px; height: 7px; background: var(--ink); }
+.live-dot.is-now { background: var(--accent); }
 .about-btn { margin-left: var(--space-3); color: var(--ink); text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .about-btn:hover { text-decoration-color: var(--ink); }
 /* Sound switch: the state is in the words ("Sound off"), and on phones, where only "Sound" fits, in the underline. */

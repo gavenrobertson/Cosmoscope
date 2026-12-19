@@ -6,11 +6,12 @@ import { useSecondTick } from "./useNow";
 export function Masthead({ source }: { source: string }) {
   useSecondTick();
   const sound = useStore((s) => s.sound);
+  const isNow = useStore((s) => s.offsetMs === 0); // the dot is amber only while the scene shows now
   return (
     <header className="masthead" data-backing data-obstacle>
       <a className="brand" href="/">Cosmoscope</a>
       <p className="source label-mono">
-        <span className="live-dot" aria-hidden="true" />
+        <span className={`live-dot${isNow ? " is-now" : ""}`} aria-hidden="true" />
         <span><span className="source-verb">Computed </span>{hms(new Date())} UTC</span>
         <span className="source-name"> · {source}</span>
         {/* Off until asked: the visitor turns sound on (docs/plans/arrival-and-life.md). */}

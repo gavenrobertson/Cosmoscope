@@ -1,5 +1,5 @@
 import { use, useEffect, useMemo } from "react";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
 import { displayTime } from "../state/store";
@@ -38,6 +38,10 @@ function loadOverview(gl: THREE.WebGLRenderer) {
 export function Bodies() {
   const gl = useThree((s) => s.gl);
   const maps = use(loadOverview(gl));
+  // After the camera rig (-1), before the composer renders (1).
+  useFrame(({ camera }) => {
+    for (const h of Object.values(registry.bodies)) h?.frame?.(camera);
+  }, 0);
   return BODIES.map((b) => <Body key={b.id} def={b} maps={maps} />);
 }
 
@@ -85,6 +89,7 @@ function buildBody(def: BodyDef, maps: Overview) {
     spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
   }
   let glowScale = 1.03;
+  let frame: ((camera: THREE.Camera) => void) | undefined;
   if (look.shading === "sun") {
     const CORONA = 4; // the quad's half-width, in Sun radii
     const cm = coronaMaterial(CORONA);
@@ -93,11 +98,9 @@ function buildBody(def: BodyDef, maps: Overview) {
     const cam = new THREE.Vector3(), sun = new THREE.Vector3(), scale = new THREE.Vector3(), p = new THREE.Vector3();
     const facing = new THREE.Quaternion();
     const { smoothstep, lerp } = THREE.MathUtils;
-    // Everything that depends on the camera's distance is set as the surface draws: it's opaque, so
-    // it draws before the corona and the bloom pass, and they all get this frame's values.
-    const place = surface.onBeforeRender;
-    surface.onBeforeRender = (renderer, scene, camera, ...rest) => {
-      place(renderer, scene, camera, ...rest);
+    // Everything that depends on the camera's distance is set once a frame before anything draws
+    // (Frame, below), even while the Sun is off screen: the bloom and the labels use it everywhere.
+    frame = (camera) => {
       camera.getWorldPosition(cam);
       surface.getWorldPosition(sun);
       const d = cam.distanceTo(sun) / (surface.getWorldScale(scale).x * def.radius); // in Sun radii
@@ -212,6 +215,7 @@ function buildBody(def: BodyDef, maps: Overview) {
     pole: poleToScene(look.pole),
     get texWidth() { return texWidth; },
     get glowScale() { return glowScale; },
+    frame,
     setLevel(next: DetailLevel) {
       if (next === level) return;
       level = next;

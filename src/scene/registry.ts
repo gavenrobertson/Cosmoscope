@@ -14,6 +14,8 @@ export interface BodyHandle {
   readonly texWidth: number;
   /** How far past the disk its glow reaches, as a multiple of the disk's radius on screen (the Sun's corona). */
   readonly glowScale: number;
+  /** Per-frame work that depends on the camera, run before anything draws. */
+  frame?(camera: THREE.Camera): void;
   setLevel(level: DetailLevel): void;
   setTime(date: Date): void;
 }
@@ -22,6 +24,8 @@ export const registry: {
   bodies: Partial<Record<BodyId, BodyHandle>>;
   labels: Partial<Record<BodyId, HTMLDivElement>>;
   mark: HTMLDivElement | null;
+  /** The day ticks on the orbits (labels keep off them). */
+  ticks: THREE.LineSegments[];
   camera: THREE.PerspectiveCamera | null;
   canvasHost: HTMLDivElement | null;
-} = { bodies: {}, labels: {}, mark: null, camera: null, canvasHost: null };
+} = { bodies: {}, labels: {}, mark: null, ticks: [], camera: null, canvasHost: null };

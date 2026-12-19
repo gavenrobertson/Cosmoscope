@@ -31,7 +31,7 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
   return dir;
 }
 
-interface Flight { t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3 }
+interface Flight { t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; fromY: number; toY: number }
 
 /**
  * Horizontal scene shift, as a fraction of the canvas width: the `--scene-shift-x` token, but at
@@ -42,6 +42,21 @@ function shiftX(width: number) {
   const token = tokenNumber("--scene-shift-x");
   if (width < 768 || !width) return token;
   return Math.max(token, (tokenNumber("--rail-w") + tokenNumber("--inset")) / (2 * width));
+}
+
+/**
+ * The band a followed body is framed in, from 768 px up: below the masthead and above the clock,
+ * which sits under the scene's free width. Its centre as a vertical view shift (a fraction of the
+ * canvas height, like `--scene-shift-y`) and its height in pixels. Phones keep the token.
+ */
+function band(width: number, height: number) {
+  const token = { shift: tokenNumber("--scene-shift-y"), height };
+  const host = registry.canvasHost, top = document.querySelector(".masthead"), clock = document.querySelector(".clock");
+  if (width < 768 || !host || !top || !clock || !height) return token;
+  const h = host.getBoundingClientRect();
+  const y0 = top.getBoundingClientRect().bottom - h.top, y1 = clock.getBoundingClientRect().top - h.top;
+  if (y1 - y0 < 120) return token;
+  return { shift: 0.5 - (y0 + y1) / 2 / height, height: y1 - y0 };
 }
 
 /** Home framing, flights to the selected body, following it through time, and the view offset. */
@@ -57,28 +72,38 @@ export function CameraRig() {
   const following = useRef(false);
   const lastFlight = useRef(-1);
 
+  const shiftY = useRef(0);
+
   useEffect(() => { registry.camera = camera; }, [camera]);
 
-  // Shift the scene's center into the space the overlays leave free.
-  useEffect(() => {
-    const sx = shiftX(size.width), sy = tokenNumber("--scene-shift-y");
+  // Shift the scene's center into the space the overlays leave free: the overview by the tokens, a
+  // followed body into the band above the clock (it eases there during the flight).
+  const offset = (sy: number) => {
+    shiftY.current = sy;
+    const sx = shiftX(size.width);
     if (sx || sy) camera.setViewOffset(size.width, size.height, sx * size.width, sy * size.height, size.width, size.height);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+  };
+  const restY = (follow: boolean) => (follow ? band(size.width, size.height).shift : tokenNumber("--scene-shift-y"));
+  useEffect(() => {
+    offset(restY(flight.current?.follow ?? following.current));
   }, [camera, size.width, size.height]);
 
-  function start(toT: THREE.Vector3, offset: THREE.Vector3, follow: boolean, instant: boolean) {
+  function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean) {
     if (!controls) return;
     following.current = follow;
     lastSun.current = null;
-    const toP = toT.clone().add(offset);
+    const toP = toT.clone().add(away);
+    const toY = restY(follow);
     if (instant || motion.reduced) {
       controls.target.copy(toT);
       camera.position.copy(toP);
+      offset(toY);
       flight.current = null;
       return;
     }
-    flight.current = { t0: performance.now(), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow };
+    flight.current = { t0: performance.now(), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, fromY: shiftY.current, toY };
   }
 
   function home(instant: boolean) {
@@ -108,7 +133,9 @@ export function CameraRig() {
         // The body's widest extent (a ringed body's rings) also stays within 80% of that free width.
         const extent = sel.radius * (LOOKS[s.selected].ring?.[1] ?? 1);
         const across = extent / (0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * free);
-        const dist = Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across);
+        // ...and within 80% of the band's height, so it never sits under the clock or the masthead.
+        const tall = extent / (0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (band(size.width, size.height).height / size.height));
+        const dist = Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
         flyDist.current = dist;
         start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
       }
@@ -117,7 +144,11 @@ export function CameraRig() {
     if (following.current && sel) {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
-    } else controls.minDistance = 1.2;
+    } else {
+      // The overview orbits the Sun: no closer than 1.5 radii, where its close-up exposure is set.
+      const sun = registry.bodies.Sun;
+      controls.minDistance = sun ? sun.radius * 1.5 : 1.2;
+    }
 
     const f = flight.current;
     if (f) {
@@ -125,6 +156,7 @@ export function CameraRig() {
       const e = 1 - Math.pow(1 - k, 3);
       controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, e);
       camera.position.lerpVectors(f.fromP, f.toP, e);
+      if (f.fromY !== f.toY) offset(THREE.MathUtils.lerp(f.fromY, f.toY, e));
       if (k >= 1) flight.current = null;
     } else if (following.current && sel) {
       // Keep the selected body centered while time moves.

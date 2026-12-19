@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { BODIES, DAY, scenePos } from "../lib/astro";
@@ -26,6 +26,10 @@ export function Orbits() {
     });
     return { group, items, orbitMat, tickMat };
   }, []);
+  useEffect(() => {
+    registry.ticks = items.map((i) => i.ticks);
+    return () => { registry.ticks = []; };
+  }, [items]);
 
   const lastDay = useRef<number | null>(null);
   useFrame(({ camera }) => {

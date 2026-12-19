@@ -5,7 +5,7 @@ import type { BodyId } from "../lib/astro";
 import { distShort } from "../lib/format";
 import { displayTime, getState } from "../state/store";
 import { LOOKS } from "./looks";
-import { registry } from "./registry";
+import { registry, type BodyHandle } from "./registry";
 
 // Overlay regions labels must not cover. Selectors match data-obstacle attributes.
 const OBSTACLES = "[data-obstacle]";
@@ -13,6 +13,7 @@ const PRIORITY: BodyId[] = ["Sun", "Earth", "Mars", "Jupiter", "Saturn", "Venus"
 const tmp = new THREE.Vector3();
 const up = new THREE.Vector3();
 const ringU = new THREE.Vector3(), ringV = new THREE.Vector3(), ringP = new THREE.Vector3();
+const tickA = new THREE.Vector3(), tickB = new THREE.Vector3(), tickP = new THREE.Vector3();
 const RING_STEPS = 96;
 const fullWidth = new WeakMap<HTMLElement, number>();
 const BACKING = 12; // the default backing inset, --space-3 (base.css)
@@ -23,6 +24,7 @@ interface Box { x: number; y: number; w: number; h: number }
 export function LabelUpdater() {
   let lastSecond = -1;
   let lastUnits = getState().units;
+  let lastSelected: BodyId | null = null;
   useFrame(({ camera, size }) => {
     const host = registry.canvasHost;
     if (!host) return;
@@ -36,6 +38,12 @@ export function LabelUpdater() {
       up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(h.radius).add(h.group.position);
       const e = project(up);
       return Math.hypot(e.x - p.x, e.y - p.y);
+    };
+    // A disk's silhouette subtends asin(r/d), wider than a point one radius off-centre (atan) when close.
+    const fovHalf = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
+    const diskRadius = (h: BodyHandle) => {
+      const d = camera.position.distanceTo(h.group.position);
+      return d <= h.radius ? Infinity : (Math.tan(Math.asin(h.radius / d)) / Math.tan(fovHalf)) * (H / 2);
     };
 
     /** Screen points on circles of the given radii (in body radii) in a body's ring plane; those behind the camera are skipped. */
@@ -91,9 +99,11 @@ export function LabelUpdater() {
 
     const sec = Math.floor(Date.now() / 1000);
     const units = getState().units;
-    const refreshValues = sec !== lastSecond || units !== lastUnits; // a unit switch shows at once
+    // A unit switch or a new selection shows at once, not at the next second.
+    const refreshValues = sec !== lastSecond || units !== lastUnits || selected !== lastSelected;
     lastSecond = sec;
     lastUnits = units;
+    lastSelected = selected;
 
     // Bodies are obstacles too, so no label sits on another planet's disk (the Sun's with its glow).
     const disks = new Map<BodyId, Box>();
@@ -102,39 +112,64 @@ export function LabelUpdater() {
       if (!h) continue;
       const p = project(h.group.position);
       if (p.behind) continue;
-      const r = Math.max(4, projRadius(id, p) * h.glowScale);
+      const r = Math.max(4, diskRadius(h) * h.glowScale);
       disks.set(id, { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
     }
+
+    // Day ticks: a tick through a label's text makes it unreadable, so labels keep off them where they
+    // can and are backed where they can't. Each tick is sampled every few pixels along its length.
+    const tickPts: { x: number; y: number }[] = [];
+    for (const t of registry.ticks) {
+      const pos = t.visible ? t.geometry.getAttribute("position") : undefined;
+      if (!pos) continue;
+      for (let i = 0; i + 1 < pos.count; i += 2) {
+        tickA.fromBufferAttribute(pos, i).applyMatrix4(t.matrixWorld);
+        tickB.fromBufferAttribute(pos, i + 1).applyMatrix4(t.matrixWorld);
+        const a = project(tickA), b = project(tickB);
+        const n = Math.min(32, Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4)));
+        for (let k = 0; k <= n; k++) {
+          const q = project(tickP.lerpVectors(tickA, tickB, k / n));
+          if (!q.behind) tickPts.push(q);
+        }
+      }
+    }
+    const onTicks = (b: Box) => tickPts.some((q) => q.x > b.x - 2 && q.x < b.x + b.w + 2 && q.y > b.y - 2 && q.y < b.y + b.h + 2);
+    const onTick = new Set<HTMLElement>();
 
     for (const id of [selected, ...PRIORITY.filter((p) => p !== selected)]) {
       const el = registry.labels[id];
       const h = registry.bodies[id];
       if (!el || !h) continue;
-      if (refreshValues && (id === selected || id === "Sun" || id === "Earth")) {
+      // Only the selected body, the Sun and Earth carry a value; any other label's is cleared, so a
+      // body selected earlier doesn't keep a stale distance.
+      if (refreshValues) {
         const v = el.querySelector(".label-val");
-        if (v) v.textContent = id === "Earth" ? "You are here" : distShort(readout(id, displayTime()).km, units);
+        const value = id === "Earth" ? "You are here" : id === selected || id === "Sun" ? distShort(readout(id, displayTime()).km, units) : "";
+        if (v && v.textContent !== value) v.textContent = value;
       }
       const p = project(h.group.position);
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.
       // The offsets put the leader's start (10 px across, 7 px down from the label's corner) just past the bracket's corner.
-      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, projRadius(id, p) * h.glowScale * 0.75 + 8);
+      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, diskRadius(h) * h.glowScale * 0.75 + 8);
       const gy = id === selected && markBox ? markBox.h / 2 + 9 : gx;
       const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : p.x, my = id === selected && markBox ? markBox.y + markBox.h / 2 : p.y;
       const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([, b]) => b));
       const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + 6 && b.x + b.w + 6 > q.x && b.y < q.y + q.h + 4 && b.y + b.h + 4 > q.y);
       const fits = (b: Box) => b.x >= 4 && b.y >= 0 && b.x + b.w <= W - 4 && b.y + b.h <= H;
-      // Above right, above left, below right, below left; then the same without the value.
+      // Above right, above left, below right, below left; then the same without the value. First
+      // only places clear of the day ticks, then any place (backed, below).
       const hh = el.offsetHeight || 16;
       // While a label is short its full width can't be measured, so keep the last one seen.
       if (!el.classList.contains("is-short")) fullWidth.set(el, el.offsetWidth || 80);
       const full = fullWidth.get(el) ?? 80, short = (el.firstElementChild as HTMLElement | null)?.offsetWidth || full;
       let box: Box | null = null, left = false, below = false, isShort = false;
-      for (const w of full === short ? [full] : [full, short]) {
-        for (const [l, b] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-          const c = { x: l ? mx - gx - w : mx + gx, y: b ? my + gy : my - hh - gy, w, h: hh };
-          if (fits(c) && !hits(c)) { box = c; left = l; below = b; isShort = w !== full; break; }
+      place: for (const strict of [true, false]) {
+        for (const w of full === short ? [full] : [full, short]) {
+          for (const [l, b] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+            const c = { x: l ? mx - gx - w : mx + gx, y: b ? my + gy : my - hh - gy, w, h: hh };
+            if (fits(c) && !hits(c) && !(strict && onTicks(c))) { box = c; left = l; below = b; isShort = w !== full; break place; }
+          }
         }
-        if (box) break;
       }
       const show = !p.behind && !!box;
       el.style.visibility = show ? "visible" : "hidden";
@@ -143,7 +178,7 @@ export function LabelUpdater() {
       el.classList.toggle("is-short", isShort);
       el.classList.toggle("is-selected", id === selected);
       el.style.transform = show ? `translate(${Math.round(box!.x)}px, ${Math.round(box!.y)}px)` : "translate(0, 0)";
-      if (show) { placed.push(box!); labelBoxes.set(el, box!); }
+      if (show) { placed.push(box!); labelBoxes.set(el, box!); if (onTicks(box!)) onTick.add(el); }
     }
 
     // Backing (DESIGN.md, --bg-raised): UI gets a solid panel only while a body's disk, or
@@ -152,15 +187,11 @@ export function LabelUpdater() {
     const backed = document.querySelectorAll<HTMLElement>("[data-backing]");
     const circles: { id: BodyId; x: number; y: number; r: number; glow: boolean }[] = [];
     const ring: { x: number; y: number }[] = [];
-    const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
     for (const id of PRIORITY) {
       const h = registry.bodies[id];
       if (!h) continue;
       const s = project(h.group.position);
-      // The silhouette subtends asin(r/d), wider than a point one radius off-center (atan) when close.
-      const d = camera.position.distanceTo(h.group.position);
-      const alpha = Math.asin(Math.min(1, h.radius / d));
-      const r = d <= h.radius ? Infinity : (Math.tan(alpha) / Math.tan(fov)) * (H / 2);
+      const r = diskRadius(h);
       // A body a few pixels across doesn't hurt legibility, and backing for it would flicker as time scrubs.
       if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * h.glowScale, glow: h.glowScale > 1.05 });
       const rr = LOOKS[id].ring;
@@ -173,6 +204,7 @@ export function LabelUpdater() {
     const states = Array.from(backed, (el) => {
       const own = labelOf.get(el); // a label sits beside its own body by design, but not on its glow
       if (el.style.visibility === "hidden") return false;
+      if (onTick.has(el)) return true;
       let b = labelBoxes.get(el);
       if (!b) {
         const r = el.getBoundingClientRect();

@@ -17,7 +17,8 @@
 .label.is-below::before { top: -7px; transform: rotate(45deg); }
 .label.is-left.is-below::before { transform: rotate(-45deg); }
 .label.is-short .label-val { display: none; }
-.label-name { color: var(--ink); }
+.label-name { color: var(--ink-soft); }
+.label.is-selected .label-name { color: var(--ink); } /* the selected body's label; the rest step back */
 .label-val { color: var(--ink-soft); }
 .label-val:empty { display: none; }
 .label-val::before { content: "┤ "; }

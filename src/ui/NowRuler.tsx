@@ -29,7 +29,10 @@ export function NowRuler() {
         const date = new Date(d * DAY), first = date.getUTCDate() === 1, isToday = d === today;
         const len = isToday ? h * 0.62 : first ? h * 0.5 : h * 0.22;
         ctx.fillStyle = isToday ? accent : first ? ink : faint;
-        ctx.fillRect(x, h - len, isToday ? 2 : 1, len);
+        // Today's tick marks this moment, not midnight. At now the amber needle is that mark, so the
+        // tick isn't drawn under it (a canvas tick and the CSS needle land on different pixels).
+        if (!isToday) ctx.fillRect(x, h - len, 1, len);
+        else if (getState().offsetMs !== 0) ctx.fillRect(Math.round(w / 2 + ((Date.now() - center) / DAY) * ppd()) - 1, h - len, 2, len);
         if (first) {
           const label = (date.getUTCMonth() === 0 ? `${MONTHS[0]} ${date.getUTCFullYear()}` : MONTHS[date.getUTCMonth()]).toUpperCase();
           if (x + 4 + ctx.measureText(label).width > w - 4) continue;
