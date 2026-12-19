@@ -6,7 +6,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { tokenColor } from "../lib/oklch";
+import { exposure } from "./exposure";
 
 // The darkest the frame gets is --bg (DESIGN.md: the page and 3D clear color; no pure black).
 // Applied after tone mapping and sRGB encoding, so the sky matches the page's near-black exactly.
@@ -29,7 +31,13 @@ export function Effects() {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: dpr >= 2 ? 2 : 4 });
     const c = new EffectComposer(gl, target);
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.92));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), exposure.bloom, 0.55, 0.92);
+    // Drawing the Sun sets this frame's bloom strength (Body.tsx); hand it on before the bloom runs.
+    const sync = new Pass();
+    sync.needsSwap = false;
+    sync.render = () => { bloom.strength = exposure.bloom; };
+    c.addPass(sync);
+    c.addPass(bloom);
     c.addPass(new OutputPass());
     const floor = new ShaderPass(floorShader);
     // The token parses to linear RGB; the pass works on encoded values.

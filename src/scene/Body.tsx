@@ -6,6 +6,7 @@ import { displayTime } from "../state/store";
 import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
 import { cloudDrift, motion } from "./motion";
+import { exposure } from "./exposure";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
@@ -91,26 +92,38 @@ function buildBody(def: BodyDef, maps: Overview) {
     const pole = poleToScene(look.pole);
     const cam = new THREE.Vector3(), sun = new THREE.Vector3(), scale = new THREE.Vector3(), p = new THREE.Vector3();
     const facing = new THREE.Quaternion();
-    corona.onBeforeRender = (_r, _s, camera) => {
-      // Square to the line of sight, so the visible edge is a circle in the quad's plane.
+    const { smoothstep, lerp } = THREE.MathUtils;
+    // Everything that depends on the camera's distance is set as the surface draws: it's opaque, so
+    // it draws before the corona and the bloom pass, and they all get this frame's values.
+    const place = surface.onBeforeRender;
+    surface.onBeforeRender = (renderer, scene, camera, ...rest) => {
+      place(renderer, scene, camera, ...rest);
       camera.getWorldPosition(cam);
-      corona.lookAt(cam);
-      corona.updateMatrixWorld();
-      corona.getWorldPosition(sun);
-      const d = cam.distanceTo(sun) / (corona.getWorldScale(scale).x * def.radius); // in Sun radii
+      surface.getWorldPosition(sun);
+      const d = cam.distanceTo(sun) / (surface.getWorldScale(scale).x * def.radius); // in Sun radii
+      const far = smoothstep(d, 1.5, 10);
+      // Exposure: a camera stops down close to the Sun, so the surface keeps its contrast instead of
+      // clipping to white, and the bloom eases off; from about 10 radii out both are at full strength.
+      material.uniforms.uSun.value = lerp(1.3, 2.4, far);
+      exposure.bloom = lerp(0.3, 0.85, far);
       // From d radii away the visible edge lies past 1 in the plane through the centre.
       const limb = d > 1.01 ? d / Math.sqrt(d * d - 1) : 7;
-      // Close up, the flames hug the limb so the sky stays dark behind the readouts.
-      const fall = THREE.MathUtils.lerp(8, 3.4, THREE.MathUtils.smoothstep(d, 4, 16));
-      // Exposure: a camera stops down close to the Sun, so the surface keeps its contrast instead of
-      // clipping to white; from about 10 radii out it's at full brightness and blooms.
-      material.uniforms.uSun.value = THREE.MathUtils.lerp(1.3, 2.4, THREE.MathUtils.smoothstep(d, 1.5, 10));
+      // Close up, the corona hugs the limb and dims (a stopped-down camera barely records it), so the
+      // sky stays dark behind the readouts.
+      const fall = lerp(8, 3.4, smoothstep(d, 4, 16));
+      const gain = lerp(0.35, 1, smoothstep(d, 2, 8));
       cm.uniforms.uLimb.value = limb;
       cm.uniforms.uFall.value = fall;
+      cm.uniforms.uGain.value = gain;
+      glowScale = coronaReach(fall, limb, gain);
+    };
+    corona.onBeforeRender = (_r, _s, camera) => {
+      // Square to the line of sight, so the visible edge is a circle in the quad's plane.
+      corona.lookAt(camera.getWorldPosition(cam));
+      corona.updateMatrixWorld();
       // The pole in the quad's own axes; the group never rotates, so the quad's turn is its world turn.
       p.copy(pole).applyQuaternion(corona.getWorldQuaternion(facing).invert());
       cm.uniforms.uPole.value.set(p.x, p.y);
-      glowScale = coronaReach(fall, limb);
     };
     group.add(corona);
   }

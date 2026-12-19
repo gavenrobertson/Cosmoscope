@@ -64,8 +64,10 @@
 .rail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .rail-actions:empty { display: none; }
 /* Miles or kilometres: the chosen one in ink and underlined; hover changes color only. Pushed to the row's end. */
-.units { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); font: 400 11px/1 var(--font-mono); color: var(--ink-faint); }
-.units button { padding: var(--space-2) var(--space-1); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+/* The negative margins keep the larger hit areas from growing the row or pulling KM off the
+   rail's right edge, where the readout units end. */
+.units { margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) auto; display: flex; align-items: center; gap: var(--space-1); font: 400 11px/1 var(--font-mono); color: var(--ink-soft); }
+.units button { padding: var(--space-3) var(--space-1); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
 .units button:hover, .units button[aria-pressed="true"] { color: var(--ink); }
 .units button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
 /* From 768 px up the Details button is hidden, so an actions row holding only it is empty too. */

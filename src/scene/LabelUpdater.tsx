@@ -22,6 +22,7 @@ interface Box { x: number; y: number; w: number; h: number }
 /** Positions the DOM planet labels and the selection bracket each frame. */
 export function LabelUpdater() {
   let lastSecond = -1;
+  let lastUnits = getState().units;
   useFrame(({ camera, size }) => {
     const host = registry.canvasHost;
     if (!host) return;
@@ -89,8 +90,10 @@ export function LabelUpdater() {
     });
 
     const sec = Math.floor(Date.now() / 1000);
-    const refreshValues = sec !== lastSecond;
+    const units = getState().units;
+    const refreshValues = sec !== lastSecond || units !== lastUnits; // a unit switch shows at once
     lastSecond = sec;
+    lastUnits = units;
 
     // Bodies are obstacles too, so no label sits on another planet's disk (the Sun's with its glow).
     const disks = new Map<BodyId, Box>();
@@ -99,7 +102,7 @@ export function LabelUpdater() {
       if (!h) continue;
       const p = project(h.group.position);
       if (p.behind) continue;
-      const r = Math.max(4, projRadius(id, p) * (id === "Sun" ? 1.2 : 1));
+      const r = Math.max(4, projRadius(id, p) * h.glowScale);
       disks.set(id, { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
     }
 
@@ -109,12 +112,12 @@ export function LabelUpdater() {
       if (!el || !h) continue;
       if (refreshValues && (id === selected || id === "Sun" || id === "Earth")) {
         const v = el.querySelector(".label-val");
-        if (v) v.textContent = id === "Earth" ? "You are here" : distShort(readout(id, displayTime()).km, getState().units);
+        if (v) v.textContent = id === "Earth" ? "You are here" : distShort(readout(id, displayTime()).km, units);
       }
       const p = project(h.group.position);
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.
       // The offsets put the leader's start (10 px across, 7 px down from the label's corner) just past the bracket's corner.
-      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, projRadius(id, p) * 0.75 + 8);
+      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, projRadius(id, p) * h.glowScale * 0.75 + 8);
       const gy = id === selected && markBox ? markBox.h / 2 + 9 : gx;
       const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : p.x, my = id === selected && markBox ? markBox.y + markBox.h / 2 : p.y;
       const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([, b]) => b));
@@ -147,7 +150,7 @@ export function LabelUpdater() {
     // Saturn's ring, is behind it. Ring points are sampled where they land on screen, so a ring
     // seen edge-on doesn't back UI over empty sky.
     const backed = document.querySelectorAll<HTMLElement>("[data-backing]");
-    const circles: { id: BodyId; x: number; y: number; r: number }[] = [];
+    const circles: { id: BodyId; x: number; y: number; r: number; glow: boolean }[] = [];
     const ring: { x: number; y: number }[] = [];
     const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
     for (const id of PRIORITY) {
@@ -159,7 +162,7 @@ export function LabelUpdater() {
       const alpha = Math.asin(Math.min(1, h.radius / d));
       const r = d <= h.radius ? Infinity : (Math.tan(alpha) / Math.tan(fov)) * (H / 2);
       // A body a few pixels across doesn't hurt legibility, and backing for it would flicker as time scrubs.
-      if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * h.glowScale });
+      if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * h.glowScale, glow: h.glowScale > 1.05 });
       const rr = LOOKS[id].ring;
       if (rr) ringPoints(h, [rr[0], (rr[0] + rr[1]) / 2, rr[1]], RING_STEPS, (q) => ring.push(q));
     }
@@ -168,7 +171,7 @@ export function LabelUpdater() {
     // Labels use the boxes placed above; a hidden label is never backed.
     const labelOf = new Map<HTMLElement, string>(Object.entries(registry.labels).map(([id, el]) => [el as HTMLElement, id]));
     const states = Array.from(backed, (el) => {
-      const own = labelOf.get(el); // a label sits beside its own body by design
+      const own = labelOf.get(el); // a label sits beside its own body by design, but not on its glow
       if (el.style.visibility === "hidden") return false;
       let b = labelBoxes.get(el);
       if (!b) {
@@ -178,7 +181,7 @@ export function LabelUpdater() {
       // Labels already keep 4–6 px off other disks when placed; only a real overlap backs one.
       const m = own ? 4 : M;
       const x0 = b.x - m, y0 = b.y - m, x1 = b.x + b.w + m, y1 = b.y + b.h + m;
-      return circles.some((c) => c.id !== own && Math.hypot(Math.min(Math.max(c.x, x0), x1) - c.x, Math.min(Math.max(c.y, y0), y1) - c.y) < c.r)
+      return circles.some((c) => (c.id !== own || c.glow) && Math.hypot(Math.min(Math.max(c.x, x0), x1) - c.x, Math.min(Math.max(c.y, y0), y1) - c.y) < c.r)
         || ring.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
     });
     backed.forEach((el, i) => el.classList.toggle("is-backed", states[i]));
