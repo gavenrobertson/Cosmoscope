@@ -20,9 +20,15 @@ export function Orbits() {
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 240; i++) pts.push(new THREE.Vector3(...scenePos(b.id, new Date(t0 + (i / 240) * b.period * DAY))));
       const orbit = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), orbitMat);
-      const ticks = new THREE.LineSegments(new THREE.BufferGeometry(), tickMat);
+      // One buffer per body, rewritten in place each day: only the kept ticks are drawn (drawRange).
+      const pos = new THREE.BufferAttribute(new Float32Array((2 * TICK_DAYS + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage);
+      const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", pos), tickMat);
+      ticks.geometry.setDrawRange(0, 0);
+      // The ticks move every day but a bounding sphere is computed once, so culling would test a stale arc.
+      ticks.frustumCulled = false;
       group.add(orbit, ticks);
-      return { def: b, orbit, ticks };
+      // Tick positions by day number: scrubbing a day only computes the day that came into the window.
+      return { def: b, orbit, ticks, pos, cache: new Map<number, [number, number, number]>() };
     });
     return { group, items, orbitMat, tickMat };
   }, []);
@@ -37,18 +43,24 @@ export function Orbits() {
     const day = Math.floor(t.getTime() / DAY);
     if (day !== lastDay.current) {
       lastDay.current = day;
-      for (const { def, ticks } of items) {
-        const arr: number[] = [];
+      for (const { def, ticks, pos, cache } of items) {
+        const arr = pos.array as Float32Array;
+        let n = 0;
         // The body marks today; ticks on or next to its (enlarged) disk would read as rings.
-        const [bx, by, bz] = scenePos(def.id, new Date(t.getTime()));
+        const [bx, by, bz] = scenePos(def.id, t);
         for (let d = -TICK_DAYS; d <= TICK_DAYS; d++) {
-          const [x, y, z] = scenePos(def.id, new Date((day + d) * DAY));
+          let p = cache.get(day + d);
+          if (!p) cache.set(day + d, (p = scenePos(def.id, new Date((day + d) * DAY))));
+          const [x, y, z] = p;
           if (Math.hypot(x - bx, y - by, z - bz) < def.radius * 1.8) continue;
           const r = Math.hypot(x, z) || 1;
           const len = d === 0 ? 0.55 : d % 10 === 0 ? 0.38 : 0.22;
-          arr.push(x - (x / r) * len, y, z - (z / r) * len, x + (x / r) * len, y, z + (z / r) * len);
+          arr[n++] = x - (x / r) * len; arr[n++] = y; arr[n++] = z - (z / r) * len;
+          arr[n++] = x + (x / r) * len; arr[n++] = y; arr[n++] = z + (z / r) * len;
         }
-        ticks.geometry.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+        for (const k of cache.keys()) if (k < day - TICK_DAYS || k > day + TICK_DAYS) cache.delete(k);
+        pos.needsUpdate = true;
+        ticks.geometry.setDrawRange(0, n / 3);
       }
     }
     // Close to a body, its own orbit and ticks would cut across the view; the other

@@ -16,8 +16,22 @@
   .mars { --strip-h: 96px; }
   .mars .rail { top: calc(var(--masthead-h) + var(--space-5)); }
   .ph-photo { min-height: 140px; }
-  /* From 768 px the rail covers the right side: center the terrain label in what's left. */
-@media (min-width: 768px) { .mars-terrain { padding-right: calc(var(--rail-w) + 2 * var(--inset)); } }
 .ph-sol { width: auto; min-height: 120px; }
   .mars .clock { right: var(--inset); }
+}
+
+/* v0, 560 px tall or less (phone landscape, 200 % zoom): a thinner strip, shorter placeholders, and the photo rail
+   beside the sol clock at every width, scrolling above the strip, so the three share the height without overlapping. */
+@media (max-height: 560px) {
+  .mars { --strip-h: 64px; --mars-rail-w: min(var(--rail-w), 50vw - 1.5 * var(--inset)); }
+  .ph-photo, .ph-sol { min-height: 0; }
+  .mars .rail {
+    top: calc(var(--masthead-h) + var(--space-4)); left: auto; width: var(--mars-rail-w);
+    max-height: calc(100svh - var(--masthead-h) - var(--strip-h) - 2 * var(--space-4)); overflow-y: auto;
+  }
+  .mars .clock { right: auto; }
+  /* The terrain label centres in what the rail leaves; its note goes, so the sol clock doesn't sit on it. */
+  .mars-terrain { padding-right: calc(var(--mars-rail-w) + var(--inset)); }
+  .mars-terrain .ph-note { display: none; }
+  .ph-sol { width: min(520px, 100vw - var(--mars-rail-w) - 3 * var(--inset)); }
 }

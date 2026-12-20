@@ -24,7 +24,9 @@ export const BODIES: BodyDef[] = [
   { id: "Neptune", period: 60190, radius: 0.39 },
 ];
 export const BODY_IDS = BODIES.map((b) => b.id);
-export const isBodyId = (s: string | null): s is BodyId => !!s && (BODY_IDS as string[]).includes(s);
+/** A body name from a hand-typed link, matched without regard to case ("saturn" finds Saturn). */
+export const bodyIdFrom = (s: string | null): BodyId | undefined =>
+  s === null ? undefined : BODY_IDS.find((b) => b.toLowerCase() === s.toLowerCase());
 
 /** Square-root distance scale so Mercury and Neptune fit on one phone screen. */
 export const SCALE = 10;

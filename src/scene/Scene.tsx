@@ -1,4 +1,4 @@
-import { Component, Suspense, useRef, type ReactNode } from "react";
+import { Component, Suspense, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -16,6 +16,14 @@ import "./scene.css";
 
 const tmp = new THREE.Vector3();
 
+// Under reduced motion the scene only changes once a second, on input or on a store change, so it
+// renders on demand (Clockwork asks for those frames). Follows the setting live.
+const reduce = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+const onReduce = (l: () => void) => {
+  reduce?.addEventListener("change", l);
+  return () => reduce?.removeEventListener("change", l);
+};
+
 /** If the bodies or the sky throw, keep the rest of the scene (orbits, labels, camera) running. */
 class Contain extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -28,6 +36,7 @@ class Contain extends Component<{ children: ReactNode }, { failed: boolean }> {
 export function Scene() {
   const down = useRef<{ x: number; y: number } | null>(null);
   const selected = useStore((s) => s.selected);
+  const reduced = useSyncExternalStore(onReduce, () => reduce?.matches ?? false);
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const start = down.current;
@@ -59,6 +68,7 @@ export function Scene() {
     >
       <Canvas
         dpr={[1, 2]}
+        frameloop={reduced ? "demand" : "always"}
         // The composer antialiases its own target, so the canvas needs none (that saves a multisampled
         // backbuffer). Keeping the drawing buffer is only for headless screenshots in dev.
         gl={{ antialias: false, preserveDrawingBuffer: import.meta.env.DEV }}

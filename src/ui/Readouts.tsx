@@ -5,8 +5,9 @@ import { distParts, lightTimeParts, rateParts } from "../lib/format";
 import { displayTime, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
 
-// Spoken and copied forms of the units; the mono abbreviations are for the eye only.
-const UNIT_WORDS: Record<string, string> = { h: "hours", min: "minutes", s: "seconds" };
+// Spoken and copied forms of the units; the mono abbreviations are for the eye only. Singular for 1.
+const UNIT_WORDS: Record<string, string> = { h: "hour", min: "minute", s: "second" };
+const unitWords = (v: string, u: string) => `${UNIT_WORDS[u]}${Number(v) === 1 ? "" : "s"}`;
 
 /**
  * The selected body's distance, light time and range rate for the time on the clock: a ruled row on
@@ -34,7 +35,7 @@ export function Readouts({ id }: { id: BodyId }) {
         <dt className="label-mono">Light time</dt>
         <dd>
           {lightTimeParts(r.lightSec).map(([v, u], i) => (
-            <Fragment key={u}>{i > 0 && " "}<span className="readout-val">{v}</span> <span className="readout-unit" aria-hidden="true">{u}</span><span className="visually-hidden">{UNIT_WORDS[u]}</span></Fragment>
+            <Fragment key={u}>{i > 0 && " "}<span className="readout-val">{v}</span> <span className="readout-unit" aria-hidden="true">{u}</span><span className="visually-hidden">{unitWords(v, u)}</span></Fragment>
           ))}
         </dd>
       </div>

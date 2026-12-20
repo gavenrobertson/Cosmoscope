@@ -5,7 +5,8 @@ export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-export const dateLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} · UTC`;
+const dayLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+export const dateLine = (d: Date) => `${dayLine(d)} · UTC`;
 
 export type Units = "imperial" | "metric";
 const KM_PER_MI = 1.609344; // exact, by definition
@@ -55,4 +56,16 @@ export function offsetText(ms: number): string {
   const sign = ms > 0 ? "+" : "−";
   const a = Math.abs(ms), d = Math.floor(a / DAY), h = Math.floor((a % DAY) / 3600000);
   return `${sign}${d} d ${pad(h)} h`;
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/**
+ * The offset in words, for screen readers: "now", "12 days 4 hours ahead", "1 day ago",
+ * "less than an hour ahead". With the shown time it ends with that day: ", Fri 1 Jan 2027 UTC".
+ */
+export function offsetWords(ms: number, shown?: Date): string {
+  if (Math.abs(ms) < 1000) return "now";
+  const a = Math.abs(ms), d = Math.floor(a / DAY), h = Math.floor((a % DAY) / 3600000);
+  const span = d === 0 && h === 0 ? "less than an hour" : [d && count(d, "day"), h && count(h, "hour")].filter(Boolean).join(" ");
+  return `${span} ${ms > 0 ? "ahead" : "ago"}${shown ? `, ${dayLine(shown)} UTC` : ""}`;
 }

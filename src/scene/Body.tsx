@@ -1,16 +1,20 @@
 import { use, useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { BODIES, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
-import { displayTime } from "../state/store";
-import { LOOKS, DEG, poleToScene, ringGeometry, colorKey } from "./looks";
+import * as A from "astronomy-engine";
+import { BODIES, DAY, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
+import { displayTime, useStore } from "../state/store";
+import { LOOKS, DEG, eqToScene, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
 import { cloudDrift, motion } from "./motion";
 import { exposure } from "./exposure";
-import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, OVERVIEW } from "./textures";
+import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, sharpDistance, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
+// Phone budget (DESIGN.md): 64×32 spheres except the body the camera follows. Its air shell gets
+// half the surface's segments: the glow is soft, and only the limb's outline shows the facets.
 const SEGMENTS = { overview: [64, 32], high: [256, 128] } as const;
+const SHELL_SEGMENTS = { overview: [64, 32], high: [128, 64] } as const;
 
 // Overview maps for every body, loaded before the scene shows (the reveal never shows a blank planet).
 // A map that fails to load comes back as the gray stand-in, so this never rejects.
@@ -34,12 +38,16 @@ function loadOverview(gl: THREE.WebGLRenderer) {
   return maps;
 }
 
+// The drawing buffer's height in pixels, for the frame work of this frame (the Sun's detail).
+let bufferHeight = 1;
+
 /** Every body. Suspends until the overview maps are in. */
 export function Bodies() {
   const gl = useThree((s) => s.gl);
   const maps = use(loadOverview(gl));
   // After the camera rig (-1), before the composer renders (1).
-  useFrame(({ camera }) => {
+  useFrame(({ camera, gl }) => {
+    bufferHeight = gl.domElement.height;
     for (const h of Object.values(registry.bodies)) h?.frame?.(camera);
   }, 0);
   return BODIES.map((b) => <Body key={b.id} def={b} maps={maps} />);
@@ -47,21 +55,37 @@ export function Bodies() {
 
 interface Slot { key: string; size: number }
 
+const axisX = new THREE.Vector3(), axisY = new THREE.Vector3(), axisZ = new THREE.Vector3(), axisM = new THREE.Matrix4();
+/** Turns a group so its +Y lies along pole and its +X along origin (J2000 equatorial vectors at right angles). */
+function orient(group: THREE.Group, pole: A.Vector, origin: A.Vector) {
+  axisY.copy(eqToScene([pole.x, pole.y, pole.z])).normalize();
+  axisX.copy(eqToScene([origin.x, origin.y, origin.z])).normalize();
+  axisZ.crossVectors(axisX, axisY);
+  group.quaternion.setFromRotationMatrix(axisM.makeBasis(axisX, axisY, axisZ));
+}
+
 function buildBody(def: BodyDef, maps: Overview) {
   const look = LOOKS[def.id];
   const group = new THREE.Group();   // placed on the orbit
-  const tilt = new THREE.Group();    // axis along the IAU pole
+  const tilt = new THREE.Group();    // axis along the pole; setTime sets where its +X points
   tilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), poleToScene(look.pole));
-  const spin = new THREE.Group();    // rotation about the pole
+  const spin = new THREE.Group();    // rotation about the pole: the map's prime meridian sits on local +X
   group.add(tilt);
   tilt.add(spin);
 
   // Starts on the month the overview loaded; setTime catches up if the clock is elsewhere now.
   let month = maps.month;
-  const geometries = new Map<DetailLevel, THREE.SphereGeometry>();
-  const sphere = (level: DetailLevel) => {
-    let g = geometries.get(level);
-    if (!g) geometries.set(level, (g = new THREE.SphereGeometry(def.radius, ...SEGMENTS[level])));
+  type Part = "surface" | "clouds" | "shell";
+  const geometries = new Map<string, THREE.SphereGeometry>();
+  const sphere = (part: Part, level: DetailLevel) => {
+    let g = geometries.get(`${part}-${level}`);
+    if (!g) {
+      const r = def.radius * (part === "clouds" ? 1.006 : part === "shell" ? look.atmo!.scale : 1);
+      g = new THREE.SphereGeometry(r, ...(part === "shell" ? SHELL_SEGMENTS : SEGMENTS)[level]);
+      // Flattened in the geometry, not by scaling the mesh: the shaders work in the mesh's own space.
+      if (part === "surface" && look.flat) g.scale(1, 1 - look.flat, 1);
+      geometries.set(`${part}-${level}`, g);
+    }
     return g;
   };
 
@@ -73,9 +97,10 @@ function buildBody(def: BodyDef, maps: Overview) {
     lunar: look.lunar,
     haze: look.haze,
     flow: look.flow,
+    flat: look.flat,
     ring: ringR && maps.ring ? { inner: ringR[0], outer: ringR[1], map: maps.ring } : undefined,
   });
-  const surface = new THREE.Mesh(sphere("overview"), material);
+  const surface = new THREE.Mesh(sphere("surface", "overview"), material);
   bindSpace(surface, material);
   spin.add(surface);
 
@@ -84,7 +109,7 @@ function buildBody(def: BodyDef, maps: Overview) {
     material.uniforms.uNight.value = maps.night;
     material.uniforms.uClouds.value = maps.clouds;
     const cm = cloudMaterial(maps.clouds);
-    clouds = new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS.overview), cm);
+    clouds = new THREE.Mesh(sphere("clouds", "overview"), cm);
     bindSpace(clouds, cm);
     spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
   }
@@ -96,19 +121,49 @@ function buildBody(def: BodyDef, maps: Overview) {
     const corona = new THREE.Mesh(new THREE.PlaneGeometry(2 * CORONA * def.radius, 2 * CORONA * def.radius), cm);
     const pole = poleToScene(look.pole);
     const cam = new THREE.Vector3(), sun = new THREE.Vector3(), scale = new THREE.Vector3(), p = new THREE.Vector3();
+    const corner = new THREE.Vector3(), toSun = new THREE.Vector3(), off = new THREE.Vector3();
+    const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
     const facing = new THREE.Quaternion();
+    const view = new THREE.Frustum(), viewM = new THREE.Matrix4(), disk = new THREE.Sphere();
     const { smoothstep, lerp } = THREE.MathUtils;
     // Everything that depends on the camera's distance is set once a frame before anything draws
     // (Frame, below), even while the Sun is off screen: the bloom and the labels use it everywhere.
     frame = (camera) => {
       camera.getWorldPosition(cam);
       surface.getWorldPosition(sun);
-      const d = cam.distanceTo(sun) / (surface.getWorldScale(scale).x * def.radius); // in Sun radii
+      const R = surface.getWorldScale(scale).x * def.radius;
+      const d = cam.distanceTo(sun) / R; // in Sun radii
+      // The Sun is never flown to (the overview orbits it), so its detail goes by distance, not by
+      // DetailDirector: the fine sphere and large map come in once the overview map would show its
+      // texels (sharpDistance) and the Sun is in view, and go once the camera is a little farther
+      // out (not when it turns away), so neither edge makes the maps load and unload over and over.
+      const sharp = sharpDistance(pickTier(first, OVERVIEW), bufferHeight, (camera as THREE.PerspectiveCamera).fov);
+      let near = d < sharp * 1.25;
+      if (near && level !== "high") {
+        view.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        near = d < sharp && view.intersectsSphere(disk.set(sun, R));
+      }
+      setLevel(near ? "high" : "overview");
+      setMesh(near ? "high" : "overview");
       const far = smoothstep(d, 1.5, 10);
+      // Does the disk cover the whole frame? Each corner's line of sight must pass within R of the
+      // centre (a little inside it to switch on, so the pixel ratio doesn't flicker at the edge).
+      if (d < 8) {
+        const reach = (exposure.sunFills ? 1 : 0.97) * R;
+        toSun.subVectors(sun, cam);
+        let fills = true;
+        for (const [x, y] of CORNERS) {
+          corner.set(x, y, 0.5).unproject(camera).sub(cam).normalize();
+          if (corner.dot(toSun) <= 0 || off.crossVectors(corner, toSun).length() > reach) { fills = false; break; }
+        }
+        exposure.sunFills = fills;
+      } else exposure.sunFills = false;
       // Exposure: a camera stops down close to the Sun, so the surface keeps its contrast instead of
       // clipping to white, and the bloom eases off; from about 10 radii out both are at full strength.
-      material.uniforms.uSun.value = lerp(1.3, 2.4, far);
-      exposure.bloom = lerp(0.3, 0.85, far);
+      // Far out, the middle of the disk sits well above the bloom threshold (0.92), not on it, so the
+      // halo stays the same size as the Sun turns; the strength is low to keep that halo soft.
+      material.uniforms.uSun.value = lerp(1.3, 3.1, far);
+      exposure.bloom = lerp(0.05, 0.12, far);
       // From d radii away the visible edge lies past 1 in the plane through the centre.
       const limb = d > 1.01 ? d / Math.sqrt(d * d - 1) : 7;
       // Close up, the corona hugs the limb and dims (a stopped-down camera barely records it), so the
@@ -130,25 +185,60 @@ function buildBody(def: BodyDef, maps: Overview) {
     };
     group.add(corona);
   }
+  let shell: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
   if (look.atmo) {
     const am = atmosphereMaterial(look.atmo.color, look.atmo.strength);
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(def.radius * look.atmo.scale, 128, 64), am);
+    shell = new THREE.Mesh(sphere("shell", "overview"), am);
     bindSpace(shell, am);
     tilt.add(shell);
   }
   if (ringR && maps.ring) {
-    const rm = ringMaterial(maps.ring, def.radius);
+    const rm = ringMaterial(maps.ring, def.radius, look.flat);
     const ring = new THREE.Mesh(ringGeometry(ringR[0], ringR[1]), rm);
     bindSpace(ring, rm);
     tilt.add(ring);
   }
 
-  // Detail: which tier of each map is showing, and swaps between tiers.
+  // Detail: which tier of each map is showing, and swaps between tiers. Each request holds the
+  // maps it loaded (loadMap) until they're replaced or it's overtaken.
   let level: DetailLevel = "overview";
+  let mesh: DetailLevel = "overview";
   let token = 0;
-  const first = colorKey(def.id, month);
-  let shown: Record<string, Slot> = { color: { key: first, size: pickTier(first, OVERVIEW) } };
-  let texWidth = shown.color.size;
+  const first = colorKey(def.id, maps.month);
+  let shown: (THREE.Texture | undefined)[] = []; // what the request on show holds
+  let texWidth = pickTier(first, OVERVIEW);
+
+  function setLevel(next: DetailLevel) {
+    if (next === level) return;
+    level = next;
+    void refresh();
+  }
+
+  function setMesh(next: DetailLevel) {
+    if (next === mesh) return;
+    const was = mesh;
+    mesh = next;
+    surface.geometry = sphere("surface", mesh);
+    if (clouds) clouds.geometry = sphere("clouds", mesh);
+    if (shell) shell.geometry = sphere("shell", mesh);
+    // A fine sphere is quick to rebuild; its GPU buffers aren't worth keeping for a body left behind.
+    if (was === "high") for (const part of ["surface", "clouds", "shell"]) {
+      geometries.get(`${part}-high`)?.dispose();
+      geometries.delete(`${part}-high`);
+    }
+  }
+
+  function apply(t: Record<string, THREE.Texture | undefined>) {
+    material.uniforms.uMap.value = t.color;
+    if (look.earth) {
+      material.uniforms.uNight.value = t.night;
+      material.uniforms.uClouds.value = t.clouds;
+      clouds!.material.uniforms.uMap.value = t.clouds;
+      material.uniforms.uOcean.value = t.ocean ?? null;
+      material.uniforms.uHasOcean.value = t.ocean ? 1 : 0;
+    }
+    setNormalMap(material, t.normal ?? null, look.normal ?? 1);
+  }
 
   function wanted(): Record<string, Slot> {
     const tier = (key: string, high: number) => ({ key, size: pickTier(key, level === "high" ? high : OVERVIEW) });
@@ -177,37 +267,21 @@ function buildBody(def: BodyDef, maps: Overview) {
     };
     const entries = Object.entries(want);
     const textures = await Promise.all(entries.map(([name, s]) => load(name, s)));
+    // A newer request won: let go of what this one loaded. Each request holds its own, so this
+    // never frees a map the newer one or the maps on show still use.
     if (my !== token) {
-      // A newer request won. Free what this one loaded unless it's showing or still wanted.
-      const latest = wanted();
-      const keep = (s: Slot) => [...Object.values(shown), ...Object.values(latest)].some((o) => o.key === s.key && o.size === s.size);
-      for (const s of Object.values(want)) if (!keep(s)) releaseMap(s.key, s.size);
+      for (const t of textures) releaseMap(t);
       return;
     }
-    const t = Object.fromEntries(entries.map(([name], i) => [name, textures[i]]));
-    material.uniforms.uMap.value = t.color;
-    if (look.earth) {
-      material.uniforms.uNight.value = t.night;
-      material.uniforms.uClouds.value = t.clouds;
-      clouds!.material.uniforms.uMap.value = t.clouds;
-      material.uniforms.uOcean.value = t.ocean ?? null;
-      material.uniforms.uHasOcean.value = t.ocean ? 1 : 0;
-    }
-    setNormalMap(material, t.normal ?? null, look.normal ?? 1);
-    surface.geometry = sphere(level);
-    if (clouds) {
-      clouds.geometry.dispose();
-      clouds.geometry = new THREE.SphereGeometry(def.radius * 1.006, ...SEGMENTS[level]);
-    }
-    for (const [name, s] of Object.entries(shown)) {
-      const now = want[name];
-      if (!now || now.key !== s.key || now.size !== s.size) releaseMap(s.key, s.size);
-    }
-    shown = want;
-    texWidth = want.color.size;
+    apply(Object.fromEntries(entries.map(([name], i) => [name, textures[i]])));
+    for (const t of shown) releaseMap(t);
+    shown = textures;
+    texWidth = want.color.size; // the tier that loaded (a failed one fell back)
   }
 
   let monthTimer = 0;
+  let axisAt = -Infinity; // when the tilt was last pointed; the axes drift far too slowly to need it more than daily
+  const north = new A.Vector(0, 0, 1, new A.AstroTime(0)), equinox = new A.Vector(1, 0, 0, new A.AstroTime(0));
   return {
     group,
     radius: def.radius,
@@ -216,25 +290,65 @@ function buildBody(def: BodyDef, maps: Overview) {
     get texWidth() { return texWidth; },
     get glowScale() { return glowScale; },
     frame,
-    setLevel(next: DetailLevel) {
-      if (next === level) return;
-      level = next;
-      void refresh();
+    /** Map tiers: high for the body the camera follows and the one before it. */
+    setLevel,
+    /** Sphere segments: high only for the body the camera follows (DESIGN.md Phone budget). */
+    setMesh,
+    /**
+     * Frees the GPU side and goes back to the overview maps, which stay loaded: the handle still
+     * works if it's mounted again (React's StrictMode does that in development).
+     */
+    dispose() {
+      ++token; // a request still loading lets go of its tiers when it lands
+      clearTimeout(monthTimer);
+      apply({ color: maps.color.get(first), night: maps.night, clouds: maps.clouds });
+      for (const t of shown) releaseMap(t);
+      shown = [];
+      texWidth = pickTier(first, OVERVIEW);
+      month = maps.month;
+      level = "overview";
+      setMesh("overview");
+      for (const g of geometries.values()) g.dispose();
+      group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      });
     },
     setTime(date: Date) {
-      // Earth: sidereal time puts the real hemisphere in daylight (the map's prime
-      // meridian sits on local +X). Others: true rate, arbitrary phase.
+      // Where the ground faces is position, not motion, so it follows the clock under reduced
+      // motion too. Only Venus's cloud deck has no true phase.
+      const daily = Math.abs(date.getTime() - axisAt) > DAY;
+      if (daily) axisAt = date.getTime();
       if (def.id === "Earth") {
+        // The true equator and equinox of date, turned by apparent sidereal time: the real
+        // hemisphere is in daylight.
+        if (daily) {
+          const r = A.Rotation_EQD_EQJ(date);
+          orient(tilt, A.RotateVector(r, north), A.RotateVector(r, equinox));
+        }
         spin.rotation.y = siderealHours(date) * 15 * DEG;
-        // Blue Marble for the month shown; wait for the ruler to settle before loading.
+        // Blue Marble for the month shown; wait for the ruler to settle before loading. Close up
+        // each month is an 8k map, so wait until the clock has rested for a second, not every
+        // pause in a drag (the last month's map shows meanwhile).
         const m = date.getUTCMonth();
         if (m !== month) {
           month = m;
           clearTimeout(monthTimer);
-          monthTimer = window.setTimeout(() => void refresh(), 250);
+          monthTimer = window.setTimeout(() => void refresh(), level === "high" ? 1000 : 250);
         }
-      } else if (!motion.reduced) {
-        spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
+      } else if (def.id === "Venus") {
+        // The map is the cloud deck: true rate, arbitrary phase; it stops under reduced motion, like Earth's clouds.
+        if (!motion.reduced) spin.rotation.y = (date.getTime() / 3.6e6 / look.rot) * Math.PI * 2;
+      } else {
+        // The IAU prime meridian (W), counted from where the body's equator crosses Earth's J2000
+        // equator going north. Jupiter's and Saturn's are System III: their maps' storms aren't placed.
+        const axis = A.RotationAxis(def.id as A.Body, date);
+        if (daily) {
+          const n = axis.north, node = Math.hypot(n.x, n.y);
+          orient(tilt, n, new A.Vector(-n.y / node, n.x / node, 0, axis.north.t));
+        }
+        spin.rotation.y = (axis.spin % 360) * DEG;
       }
       if (clouds) {
         const drift = cloudDrift();
@@ -245,24 +359,44 @@ function buildBody(def: BodyDef, maps: Overview) {
   };
 }
 
+type BuiltBody = ReturnType<typeof buildBody>;
+const built: Partial<Record<BodyId, BuiltBody>> = {};
+
 function Body({ def, maps }: { def: BodyDef; maps: Overview }) {
   const handle = useMemo(() => buildBody(def, maps), [def, maps]);
   useEffect(() => {
-    registry.bodies[def.id] = handle;
-    return () => { delete registry.bodies[def.id]; };
+    registry.bodies[def.id] = built[def.id] = handle;
+    return () => {
+      delete registry.bodies[def.id];
+      delete built[def.id];
+      handle.dispose();
+    };
   }, [def.id, handle]);
   return <primitive object={handle.group} />;
 }
 
-/** High detail for the selected body and the one before it; overview maps for the rest. */
+/**
+ * High detail for the body the camera follows (its maps and spheres) and the one before it (its
+ * maps only); overview detail for the rest. Flight 0 is the opening overview (CameraRig.tsx): the
+ * default selection gets no detail until a flight goes to it. Picking the Sun is no flight (the
+ * overview frames it): its detail goes by the camera's distance (buildBody), and the body before
+ * it keeps its maps.
+ */
 export function DetailDirector({ selected }: { selected: BodyId }) {
+  const flown = useStore((s) => s.flight.id > 0);
   const recent = useMemo(() => [] as BodyId[], []);
   useEffect(() => {
-    const i = recent.indexOf(selected);
-    if (i >= 0) recent.splice(i, 1);
-    recent.unshift(selected);
-    recent.length = Math.min(recent.length, 2);
-    for (const b of BODIES) registry.bodies[b.id]?.setLevel(recent.includes(b.id) ? "high" : "overview");
-  }, [selected, recent]);
+    if (flown && selected !== "Sun") {
+      const i = recent.indexOf(selected);
+      if (i >= 0) recent.splice(i, 1);
+      recent.unshift(selected);
+      recent.length = Math.min(recent.length, 2);
+    }
+    for (const b of BODIES) {
+      if (b.id === "Sun") continue;
+      built[b.id]?.setLevel(recent.includes(b.id) ? "high" : "overview");
+      built[b.id]?.setMesh(flown && b.id === selected ? "high" : "overview");
+    }
+  }, [selected, flown, recent]);
   return null;
 }

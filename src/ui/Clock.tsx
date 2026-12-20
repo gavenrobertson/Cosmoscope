@@ -1,4 +1,4 @@
-import { dateLine, hms, offsetText } from "../lib/format";
+import { dateLine, hms, offsetText, offsetWords } from "../lib/format";
 import { displayTime, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
 
@@ -11,8 +11,11 @@ export function Clock() {
   return (
     <section className={`clock reveal${isNow ? " is-now" : ""}`} style={{ ["--i" as string]: 1 }} aria-label="Time shown" data-obstacle data-backing>
       <p className="clock-date label-mono">{dateLine(t)}</p>
-      <h1 className="clock-time">{hms(t)}</h1>
-      <p className="clock-state label-mono">{isNow ? "Now" : `${offsetText(offset)} from now`}</p>
+      <p className="clock-time">{hms(t)}</p>
+      {/* The abbreviated offset is for the eye; screen readers hear it in words (docs/copy.md). */}
+      <p className="clock-state label-mono">
+        {isNow ? "Now" : <><span aria-hidden="true">{offsetText(offset)} from now</span><span className="visually-hidden">{offsetWords(offset)}</span></>}
+      </p>
     </section>
   );
 }

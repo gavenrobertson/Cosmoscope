@@ -18,6 +18,8 @@ export interface PlanetOptions {
   haze?: [number, number, number];
   /** Jupiter: the bands churn slowly (docs/plans/arrival-and-life.md). */
   flow?: boolean;
+  /** Flattening of the globe, already baked into its geometry (Jupiter, Saturn). */
+  flat?: number;
 }
 
 const SUN = 1.02; // irradiance at the body; matches the previous point light (3.2 / π)
@@ -67,15 +69,30 @@ const noise = /* glsl */ `
     vec3 p = n * 5.0;
     return vec2(gnoise(p + vec3(0.0, 0.0, t * 0.02)), gnoise(p * 1.3 + vec3(4.0, 7.0, t * 0.015))) * vec2(0.004, 0.0025);
   }
-  // Distances to the nearest and second-nearest cell centre; centres orbit their home spot over time.
-  // t is a phase in radians, kept within one turn on the CPU so sin() never sees a large number.
-  vec2 worley(vec3 p, float t) {
+  // Distances to the nearest and second-nearest cell centre; centres wander round their home spot
+  // over time, each on its own ellipse a·sin t + b·cos t (a, b from the hash). sc = (sin t, cos t),
+  // worked out once per pixel rather than per cell; t stays within one turn on the CPU.
+  vec2 worley(vec3 p, vec2 sc) {
     vec3 i = floor(p), f = fract(p);
     float d1 = 8.0, d2 = 8.0;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
       vec3 g = vec3(float(x), float(y), float(z));
       vec3 h = hash3(i + g);
-      vec3 r = g + 0.5 + 0.38 * sin(t + 6.2831 * h) - f;
+      vec3 r = g + 0.5 + 0.4 * ((h * 2.0 - 1.0) * sc.x + (fract(h * 7.31 + 0.27) * 2.0 - 1.0) * sc.y) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+    return vec2(sqrt(d1), sqrt(d2));
+  }
+  // The same over the 8 cells on the pixel's side of its own cell instead of all 27: for the two
+  // finer layers, whose centres keep closer to home (amplitude j) so the smaller search stays exact enough.
+  vec2 worley8(vec3 p, vec2 sc, float j) {
+    vec3 i = floor(p), f = fract(p), o = step(0.5, f) - 1.0;
+    float d1 = 8.0, d2 = 8.0;
+    for (int x = 0; x <= 1; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 1; z++) {
+      vec3 g = o + vec3(float(x), float(y), float(z));
+      vec3 h = hash3(i + g);
+      vec3 r = g + 0.5 + j * ((h * 2.0 - 1.0) * sc.x + (fract(h * 7.31 + 0.27) * 2.0 - 1.0) * sc.y) - f;
       float d = dot(r, r);
       if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
     }
@@ -119,9 +136,10 @@ const fragment = /* glsl */ `
   uniform float uMinnaert;
   uniform float uLunar;
   uniform vec3 uHaze;
+  uniform float uOblate; // 1 / (1 - flattening)^2: turns a point on the squashed globe into its normal
 
   void main() {
-    vec3 n = normalize(vPos);
+    vec3 n = normalize(vPos * vec3(1.0, uOblate, 1.0));
     vec3 V = normalize(uCamera - vPos);
     vec3 L = uLight;
     float mu0g = dot(n, L);           // geometric incidence
@@ -170,16 +188,24 @@ const fragment = /* glsl */ `
       float cells = 0.0, fine = 0.0, finest = 0.0;
       // A small-scale wobble bends the cell edges, so they read as granules, not straight cracks.
       vec3 wob = vec3(1.0, 0.7, -0.5) * gnoise(n * 70.0 + warp);
-      if (f1 > 0.0) cells = granule(worley(n * 20.0 + warp * 1.5 + wob * 0.18, uCellPhase.x)) * f1;
-      // The smaller layers vary brightness inside the cells; they don't draw more lanes.
-      if (f2 > 0.0) fine = (0.5 - smoothstep(0.0, 0.8, worley(n * 56.0 + warp * 3.0, uCellPhase.y).x)) * f2;
-      if (f3 > 0.0) finest = granule(worley(n * 150.0 + warp * 4.0 + wob * 0.5, uCellPhase.y + 1.7)) * f3;
+      vec2 sc1 = vec2(sin(uCellPhase.x), cos(uCellPhase.x)), sc2 = vec2(sin(uCellPhase.y), cos(uCellPhase.y));
+      if (f1 > 0.0) cells = granule(worley(n * 20.0 + warp * 1.5 + wob * 0.18, sc1)) * f1;
+      // The smaller layers vary brightness inside the cells; they don't draw more lanes. They fill the
+      // screen right up close, so they search 8 cells, not 27. Each wanders as far as that search
+      // stays exact for what it reads: fine reads only the nearest centre (exact to 0.25), finest
+      // also the second (0.2). Less than that and the centres settle into visible rows; the wobble
+      // (already worked out for the other layers) bends what rows remain.
+      if (f2 > 0.0) fine = (0.5 - smoothstep(0.0, 0.8, worley8(n * 56.0 + warp * 3.0 + wob * 0.25, sc2, 0.25).x)) * f2;
+      if (f3 > 0.0) finest = granule(worley8(n * 150.0 + warp * 4.0 + wob * 0.5, sc2, 0.2)) * f3;
       float patches = gnoise(n * 5.0 + warp + uTime * 0.03);
       float surface = 1.0 + mu * (0.4 * cells + 0.12 * fine + 0.14 * finest + 0.06 * patches);
       // The map keeps only a faint trace of its large-scale mottling: its colour and bright
-      // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot.
+      // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot. The trace is
+      // a shift in hue at constant luminance, so the bloom halo doesn't swell and shrink as the Sun turns.
       float m = clamp(dot(albedo, vec3(0.2126, 0.7152, 0.0722)) / 0.40, 0.5, 1.6);
-      vec3 photosphere = vec3(0.92, 0.3, 0.05) * (1.0 + 0.3 * (m - 1.0));
+      const vec3 luma = vec3(0.2126, 0.7152, 0.0722); // the bloom pass's weights
+      vec3 photosphere = vec3(0.92, 0.3 * (1.0 + 0.3 * (m - 1.0)), 0.05);
+      photosphere *= dot(vec3(0.92, 0.3, 0.05), luma) / dot(photosphere, luma);
       // Limb darkening (Eddington); yellow-white at the centre, orange toward the limb.
       float limb = 0.4 + 0.6 * mu;
       vec3 tint = mix(vec3(1.0, 0.6, 0.36), vec3(1.0, 0.9, 0.78), pow(mu, 0.5));
@@ -288,10 +314,11 @@ export function planetMaterial(o: PlanetOptions) {
       uRing: { value: o.ring?.map ?? null },
       uRingRadii: { value: new THREE.Vector2(o.ring?.inner ?? 0, o.ring?.outer ?? 1) },
       uAmbient: { value: o.shading === "sun" ? 0 : AMBIENT },
-      uSun: { value: o.shading === "sun" ? 2.4 : SUN }, // the Sun is HDR so only it blooms
+      uSun: { value: o.shading === "sun" ? 3.1 : SUN }, // the Sun is HDR so only it blooms (Body.tsx sets it)
       uMinnaert: { value: o.minnaert ?? 1 },
       uLunar: { value: o.lunar ?? 0 },
       uHaze: { value: new THREE.Vector3(...(o.haze ?? [0, 0, 0])) },
+      uOblate: { value: 1 / (1 - (o.flat ?? 0)) ** 2 },
     },
     vertexShader: vertex,
     fragmentShader: fragment,
@@ -335,30 +362,37 @@ export function cloudMaterial(map: THREE.Texture) {
  * Saturn's rings, built in the ring plane (y = 0, body space). Lit side: Lommel–Seeliger, as
  * for any dusty surface. Unlit side: only light that gets through. Saturn's shadow is exact.
  */
-export function ringMaterial(map: THREE.Texture, planetRadius: number) {
+export function ringMaterial(map: THREE.Texture, planetRadius: number, flat = 0) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uLight: { value: new THREE.Vector3(1, 0, 0) },
       uCamera: { value: new THREE.Vector3() },
       uMap: { value: map },
       uR: { value: planetRadius },
+      uStretch: { value: 1 / (1 - flat) },
     },
     vertexShader: vertex,
     fragmentShader: /* glsl */ `
       ${common}
       uniform sampler2D uMap;
       uniform float uR;
+      uniform float uStretch; // 1 / (1 - flattening)
       void main() {
         vec4 tex = texture2D(uMap, vUv);
         vec3 V = normalize(uCamera - vPos);
         float mu0 = abs(uLight.y), mu = max(abs(V.y), 1e-3);
-        bool litSide = sign(uLight.y) == sign(V.y);
-        float light = litSide ? 2.0 * mu0 / (mu0 + mu) : 1.6 * tex.a * (1.0 - tex.a) * mu0 / mu;
-        // Saturn's shadow: does the ray to the Sun hit the globe?
-        float b = dot(vPos, uLight);
-        float c = dot(vPos, vPos) - uR * uR;
+        // Exactly edge-on counts as the lit side, so the choice can't flip from pixel to pixel.
+        bool litSide = uLight.y * V.y >= 0.0;
+        // Light that gets through can't come out brighter than it falls on the ring: capped where
+        // the view is flatter than the light, or grazing views just under the plane blow out to white.
+        float light = litSide ? 2.0 * mu0 / (mu0 + mu) : 1.6 * tex.a * (1.0 - tex.a) * min(1.0, mu0 / mu);
+        // Saturn's shadow: does the ray to the Sun hit the globe? Stretched along the pole, the
+        // flattened globe is a sphere of radius uR (the ring plane, y = 0, doesn't move).
+        vec3 s = vec3(1.0, uStretch, 1.0), P = vPos * s, L = uLight * s;
+        float b = dot(P, L);
+        float c = dot(P, P) - uR * uR;
         // Antialiased over about a pixel: the edge is a curve across the ring plane.
-        float D = b * b - c, w = fwidth(D);
+        float D = b * b - dot(L, L) * c, w = fwidth(D);
         float shadow = b < 0.0 ? 1.0 - smoothstep(-w, w, D) : 1.0;
         // The ring map's colors run dark next to the globe's; ring particles are bright ice.
         gl_FragColor = vec4(tex.rgb * 2.4 * (light * shadow * ${SUN.toFixed(2)} + 0.01), tex.a);

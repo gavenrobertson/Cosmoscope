@@ -1,5 +1,6 @@
 // Minimal path router: "/" is the live sky, "/mars" the Mars surface. Query: ?body=Mars.
-import { isBodyId } from "../lib/astro";
+import type { MouseEvent } from "react";
+import { bodyIdFrom } from "../lib/astro";
 import { getState, selectBody, setState } from "./store";
 import type { View } from "./store";
 
@@ -10,12 +11,29 @@ export function navigate(path: string) {
   setState({ view: viewFor(path), sheet: null });
 }
 
+/**
+ * onClick for in-app links: a plain click navigates without a reload; a modified click
+ * (new tab or window, download) is left to the browser.
+ */
+export function followLink(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  navigate(e.currentTarget.getAttribute("href")!);
+}
+
 /** Read the URL once at boot, then keep ?body= in sync with the selection. */
 export function initRouter() {
   const params = new URLSearchParams(location.search);
   setState({ view: viewFor(location.pathname) });
   const body = params.get("body");
-  if (isBodyId(body)) selectBody(body, true, true);
+  if (body !== null) {
+    // Links are typed by hand: ?body=saturn finds Saturn and the URL is rewritten to the canonical name;
+    // an unknown name is dropped from the URL rather than left there doing nothing.
+    const id = bodyIdFrom(body);
+    if (id) { selectBody(id, true, true); params.set("body", id); } else params.delete("body");
+    const q = params.toString();
+    history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
+  }
   window.addEventListener("popstate", () => setState({ view: viewFor(location.pathname), sheet: null }));
   let last = getState().selected;
   const sync = () => {

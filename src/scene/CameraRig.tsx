@@ -31,7 +31,7 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
   return dir;
 }
 
-interface Flight { t0: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; fromY: number; toY: number }
+interface Flight { t0: number; dur: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; fromY: number; toY: number }
 
 /**
  * Horizontal scene shift, as a fraction of the canvas width: the `--scene-shift-x` token, but at
@@ -45,16 +45,21 @@ function shiftX(width: number) {
 }
 
 /**
- * The band a followed body is framed in, from 768 px up: below the masthead and above the clock,
- * which sits under the scene's free width. Its centre as a vertical view shift (a fraction of the
- * canvas height, like `--scene-shift-y`) and its height in pixels. Phones keep the token.
+ * The band a followed body is framed in: above the clock, and below the masthead from 768 px up
+ * (the rail is beside the scene there) or below the rail on phones (it's a block under the masthead).
+ * Its centre as a vertical view shift (a fraction of the canvas height, like `--scene-shift-y`) and
+ * its height in pixels. The token, and the whole height, if the band can't be measured or is too short.
  */
 function band(width: number, height: number) {
   const token = { shift: tokenNumber("--scene-shift-y"), height };
-  const host = registry.canvasHost, top = document.querySelector(".masthead"), clock = document.querySelector(".clock");
-  if (width < 768 || !host || !top || !clock || !height) return token;
+  const phone = width < 768;
+  const host = registry.canvasHost, clock = document.querySelector(".clock");
+  const top = document.querySelector(phone ? ".rail" : ".masthead");
+  if (!host || !top || !clock || !height) return token;
+  // On phones the rail's band and the clock's panel reach --space-3 past their boxes (live.css).
+  const pad = phone ? tokenNumber("--space-3") : 0;
   const h = host.getBoundingClientRect();
-  const y0 = top.getBoundingClientRect().bottom - h.top, y1 = clock.getBoundingClientRect().top - h.top;
+  const y0 = top.getBoundingClientRect().bottom + pad - h.top, y1 = clock.getBoundingClientRect().top - pad - h.top;
   if (y1 - y0 < 120) return token;
   return { shift: 0.5 - (y0 + y1) / 2 / height, height: y1 - y0 };
 }
@@ -87,7 +92,15 @@ export function CameraRig() {
   };
   const restY = (follow: boolean) => (follow ? band(size.width, size.height).shift : tokenNumber("--scene-shift-y"));
   useEffect(() => {
-    offset(restY(flight.current?.follow ?? following.current));
+    const f = flight.current;
+    const y = restY(f?.follow ?? following.current);
+    if (!f) { offset(y); return; }
+    // Mid-flight: aim the rest of the ease at the new size's resting shift, from where it is now
+    // (fromY chosen so the next frame's lerp continues without a jump).
+    const e = 1 - Math.pow(1 - Math.min(1, (performance.now() - f.t0) / f.dur), 3);
+    f.toY = y;
+    f.fromY = e < 1 ? (shiftY.current - e * y) / (1 - e) : y;
+    offset(e < 1 ? shiftY.current : y);
   }, [camera, size.width, size.height]);
 
   function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean) {
@@ -103,7 +116,7 @@ export function CameraRig() {
       flight.current = null;
       return;
     }
-    flight.current = { t0: performance.now(), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, fromY: shiftY.current, toY };
+    flight.current = { t0: performance.now(), dur: tokenNumber("--dur-flight", 1400), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, fromY: shiftY.current, toY };
   }
 
   function home(instant: boolean) {
@@ -118,7 +131,10 @@ export function CameraRig() {
     const sel = registry.bodies[s.selected];
     // Wait until the body is on its orbit: the arrival direction depends on where the Sun is from it.
     const placed = sel && (s.selected === "Sun" || sel.group.position.lengthSq() > 0);
+    // OrbitControls aimed the camera earlier this frame; anything below that moves it re-aims at the end.
+    let moved = false;
     if (s.flight.id !== lastFlight.current && placed) {
+      moved = true;
       const first = lastFlight.current === -1;
       lastFlight.current = s.flight.id;
       // First load goes home, unless a ?body= link asked for a body (instant flight). Flight 0 is the
@@ -152,13 +168,15 @@ export function CameraRig() {
 
     const f = flight.current;
     if (f) {
-      const k = Math.min(1, (performance.now() - f.t0) / 1400);
+      moved = true;
+      const k = Math.min(1, (performance.now() - f.t0) / f.dur);
       const e = 1 - Math.pow(1 - k, 3);
       controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, e);
       camera.position.lerpVectors(f.fromP, f.toP, e);
       if (f.fromY !== f.toY) offset(THREE.MathUtils.lerp(f.fromY, f.toY, e));
       if (k >= 1) flight.current = null;
     } else if (following.current && sel) {
+      moved = true;
       // Keep the selected body centered while time moves.
       const delta = sel.group.position.clone().sub(controls.target);
       controls.target.add(delta);
@@ -172,6 +190,7 @@ export function CameraRig() {
       }
       lastSun.current = sunNow;
     }
+    if (moved) camera.lookAt(controls.target);
   }, -1);
   return null;
 }

@@ -1,9 +1,11 @@
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { readout } from "../lib/astro";
 import type { BodyId } from "../lib/astro";
 import { distShort } from "../lib/format";
-import { displayTime, getState } from "../state/store";
+import { tokenNumber } from "../lib/oklch";
+import { displayTime, getState, subscribe } from "../state/store";
 import { LOOKS } from "./looks";
 import { registry, type BodyHandle } from "./registry";
 
@@ -13,31 +15,84 @@ const PRIORITY: BodyId[] = ["Sun", "Earth", "Mars", "Jupiter", "Saturn", "Venus"
 const tmp = new THREE.Vector3();
 const up = new THREE.Vector3();
 const ringU = new THREE.Vector3(), ringV = new THREE.Vector3(), ringP = new THREE.Vector3();
-const tickA = new THREE.Vector3(), tickB = new THREE.Vector3(), tickP = new THREE.Vector3();
+const tickA = new THREE.Vector3(), tickB = new THREE.Vector3(), tickEnds = [tickA, tickB];
+/** project()'s result, reused: read what you need from it before projecting again. */
+const scr = { x: 0, y: 0, behind: false };
 const RING_STEPS = 96;
 const fullWidth = new WeakMap<HTMLElement, number>();
-const BACKING = 12; // the default backing inset, --space-3 (base.css)
 
 interface Box { x: number; y: number; w: number; h: number }
 
+/** Whether the segment crosses the rectangle (Liang-Barsky clipping). */
+function segmentHits(x0: number, y0: number, x1: number, y1: number, bx0: number, by0: number, bx1: number, by1: number) {
+  if (Math.max(x0, x1) < bx0 || Math.min(x0, x1) > bx1 || Math.max(y0, y1) < by0 || Math.min(y0, y1) > by1) return false;
+  const dx = x1 - x0, dy = y1 - y0;
+  let t0 = 0, t1 = 1;
+  for (let k = 0; k < 4; k++) {
+    const p = k === 0 ? -dx : k === 1 ? dx : k === 2 ? -dy : dy;
+    const q = k === 0 ? x0 - bx0 : k === 1 ? bx1 - x0 : k === 2 ? y0 - by0 : by1 - y0;
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+
 /** Positions the DOM planet labels and the selection bracket each frame. */
 export function LabelUpdater() {
-  let lastSecond = -1;
-  let lastUnits = getState().units;
-  let lastSelected: BodyId | null = null;
+  const st = useRef({ lastSecond: -1, lastUnits: getState().units, lastSelected: null as BodyId | null, dirty: true, sig: [] as number[], segs: new Float32Array(256) }).current;
+  // Store changes (selection, units, sheets) and late web fonts (label widths) aren't in the
+  // per-frame signature below, so they force the next frame through.
+  useEffect(() => {
+    const invalidate = () => { st.dirty = true; };
+    const unsub = subscribe(invalidate);
+    document.fonts?.addEventListener("loadingdone", invalidate);
+    return () => { unsub(); document.fonts?.removeEventListener("loadingdone", invalidate); };
+  }, [st]);
   useFrame(({ camera, size }) => {
     const host = registry.canvasHost;
     if (!host) return;
     const W = size.width, H = size.height;
+
+    // Skip the frame when nothing labels depend on has changed: the camera, the canvas, the bodies,
+    // the day ticks, the overlay boxes, and the wall-clock second (the label values).
+    const { selected, units } = getState();
+    const sec = Math.floor(Date.now() / 1000);
+    const hostRect = host.getBoundingClientRect();
+    const obstacles = document.querySelectorAll<HTMLElement>(OBSTACLES);
+    const backed = document.querySelectorAll<HTMLElement>("[data-backing]");
+    const labelEls: (HTMLElement | undefined)[] = Object.values(registry.labels);
+    let n = 0, changed = st.dirty;
+    const put = (v: number) => { if (st.sig[n] !== v) { st.sig[n] = v; changed = true; } n++; };
+    put(sec); put(W); put(H); put(hostRect.left); put(hostRect.top);
+    camera.matrixWorld.elements.forEach(put);
+    camera.projectionMatrix.elements.forEach(put);
+    put(registry.mark ? 1 : 0);
+    for (const id of PRIORITY) {
+      const h = registry.bodies[id];
+      put(registry.labels[id] ? 1 : 0);
+      put(h ? 1 : 0);
+      if (h) { put(h.group.position.x); put(h.group.position.y); put(h.group.position.z); put(h.glowScale); }
+    }
+    for (const t of registry.ticks) { put(t.visible ? 1 : 0); put((t.geometry.getAttribute("position") as THREE.BufferAttribute | undefined)?.version ?? -1); put(t.geometry.drawRange.count); }
+    const rectOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); put(r.left); put(r.top); put(r.width); put(r.height); };
+    put(obstacles.length); obstacles.forEach(rectOf);
+    put(backed.length); backed.forEach((el) => { if (!labelEls.includes(el)) rectOf(el); });
+    if (st.sig.length !== n) { st.sig.length = n; changed = true; }
+    if (!changed) return;
+    st.dirty = false;
+
     const project = (v: THREE.Vector3) => {
       tmp.copy(v).project(camera);
-      return { x: (tmp.x * 0.5 + 0.5) * W, y: (-tmp.y * 0.5 + 0.5) * H, behind: tmp.z > 1 };
+      scr.x = (tmp.x * 0.5 + 0.5) * W; scr.y = (-tmp.y * 0.5 + 0.5) * H; scr.behind = tmp.z > 1;
+      return scr;
     };
-    const projRadius = (id: BodyId, p: { x: number; y: number }) => {
+    const projRadius = (id: BodyId, px: number, py: number) => {
       const h = registry.bodies[id]!;
       up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(h.radius).add(h.group.position);
       const e = project(up);
-      return Math.hypot(e.x - p.x, e.y - p.y);
+      return Math.hypot(e.x - px, e.y - py);
     };
     // A disk's silhouette subtends asin(r/d), wider than a point one radius off-centre (atan) when close.
     const fovHalf = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
@@ -62,17 +117,15 @@ export function LabelUpdater() {
       }
     };
 
-    const { selected } = getState();
     const sel = registry.bodies[selected];
-    const hostRect = host.getBoundingClientRect();
     const placed: Box[] = [];
     const labelBoxes = new Map<HTMLElement, Box>();
     let markBox: Box | null = null;
 
     if (sel && registry.mark) {
-      const s = project(sel.group.position);
-      const r = projRadius(selected, s);
-      let x0 = s.x - r, x1 = s.x + r, y0 = s.y - r, y1 = s.y + r;
+      const { x: sx, y: sy, behind } = project(sel.group.position);
+      const r = projRadius(selected, sx, sy);
+      let x0 = sx - r, x1 = sx + r, y0 = sy - r, y1 = sy + r;
       // A ringed body's bracket frames the rings too: they are part of the body.
       const rr = LOOKS[selected].ring;
       if (rr) ringPoints(sel, [rr[1]], 48, (q) => { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); });
@@ -80,30 +133,29 @@ export function LabelUpdater() {
       const hw = Math.max(min, (x1 - x0) / 2 + pad), hh = Math.max(min, (y1 - y0) / 2 + pad);
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       markBox = { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2 };
-      registry.mark.style.visibility = s.behind ? "hidden" : "visible";
+      registry.mark.style.visibility = behind ? "hidden" : "visible";
       registry.mark.style.width = `${Math.round(hw * 2)}px`;
       registry.mark.style.height = `${Math.round(hh * 2)}px`;
       registry.mark.style.transform = `translate(${Math.round(cx - hw)}px, ${Math.round(cy - hh)}px)`;
     }
     // A backed block's panel reaches past its box by its backing inset, so keep labels off that too.
-    document.querySelectorAll<HTMLElement>(OBSTACLES).forEach((el) => {
+    const backing = tokenNumber("--space-3", 12); // the default backing inset (base.css)
+    obstacles.forEach((el) => {
       const b = el.getBoundingClientRect();
       let mx = 0, my = 0;
       if (el.hasAttribute("data-backing")) {
-        const cs = getComputedStyle(el), inset = (v: string) => (v.trim() ? parseFloat(v) : BACKING);
+        const cs = getComputedStyle(el), inset = (v: string) => (v.trim() ? parseFloat(v) : backing);
         mx = inset(cs.getPropertyValue("--backing-x"));
         my = inset(cs.getPropertyValue("--backing-y"));
       }
       if (b.width && b.height) placed.push({ x: b.left - hostRect.left - mx, y: b.top - hostRect.top - my, w: b.width + 2 * mx, h: b.height + 2 * my });
     });
 
-    const sec = Math.floor(Date.now() / 1000);
-    const units = getState().units;
     // A unit switch or a new selection shows at once, not at the next second.
-    const refreshValues = sec !== lastSecond || units !== lastUnits || selected !== lastSelected;
-    lastSecond = sec;
-    lastUnits = units;
-    lastSelected = selected;
+    const refreshValues = sec !== st.lastSecond || units !== st.lastUnits || selected !== st.lastSelected;
+    st.lastSecond = sec;
+    st.lastUnits = units;
+    st.lastSelected = selected;
 
     // Bodies are obstacles too, so no label sits on another planet's disk (the Sun's with its glow).
     const disks = new Map<BodyId, Box>();
@@ -117,23 +169,35 @@ export function LabelUpdater() {
     }
 
     // Day ticks: a tick through a label's text makes it unreadable, so labels keep off them where they
-    // can and are backed where they can't. Each tick is sampled every few pixels along its length.
-    const tickPts: { x: number; y: number }[] = [];
+    // can and are backed where they can't. Each tick is projected once, as a screen segment, after
+    // clipping it to the near plane (a tick reaching behind the camera would otherwise project wrongly).
+    const zNear = -(camera as THREE.PerspectiveCamera).near;
+    let segN = 0;
     for (const t of registry.ticks) {
       const pos = t.visible ? t.geometry.getAttribute("position") : undefined;
       if (!pos) continue;
-      for (let i = 0; i + 1 < pos.count; i += 2) {
-        tickA.fromBufferAttribute(pos, i).applyMatrix4(t.matrixWorld);
-        tickB.fromBufferAttribute(pos, i + 1).applyMatrix4(t.matrixWorld);
-        const a = project(tickA), b = project(tickB);
-        const n = Math.min(32, Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4)));
-        for (let k = 0; k <= n; k++) {
-          const q = project(tickP.lerpVectors(tickA, tickB, k / n));
-          if (!q.behind) tickPts.push(q);
+      // Only the drawn ticks: the buffer's tail holds stale ones (Orbits.tsx).
+      const count = Math.min(pos.count, t.geometry.drawRange.count);
+      if (st.segs.length < segN + count * 2) { const g = new Float32Array((segN + count * 2) * 2); g.set(st.segs); st.segs = g; }
+      for (let i = 0; i + 1 < count; i += 2) {
+        tickA.fromBufferAttribute(pos, i).applyMatrix4(t.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        tickB.fromBufferAttribute(pos, i + 1).applyMatrix4(t.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        const za = tickA.z, zb = tickB.z;
+        if (za > zNear && zb > zNear) continue;
+        if (za > zNear) tickA.lerp(tickB, (za - zNear) / (za - zb));
+        else if (zb > zNear) tickB.lerp(tickA, (zb - zNear) / (zb - za));
+        for (const v of tickEnds) {
+          v.applyMatrix4(camera.projectionMatrix);
+          st.segs[segN++] = (v.x * 0.5 + 0.5) * W;
+          st.segs[segN++] = (-v.y * 0.5 + 0.5) * H;
         }
       }
     }
-    const onTicks = (b: Box) => tickPts.some((q) => q.x > b.x - 2 && q.x < b.x + b.w + 2 && q.y > b.y - 2 && q.y < b.y + b.h + 2);
+    const segs = st.segs;
+    const onTicks = (b: Box) => {
+      for (let i = 0; i < segN; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
+      return false;
+    };
     const onTick = new Set<HTMLElement>();
 
     for (const id of [selected, ...PRIORITY.filter((p) => p !== selected)]) {
@@ -147,12 +211,12 @@ export function LabelUpdater() {
         const value = id === "Earth" ? "You are here" : id === selected || id === "Sun" ? distShort(readout(id, displayTime()).km, units) : "";
         if (v && v.textContent !== value) v.textContent = value;
       }
-      const p = project(h.group.position);
+      const { x: px, y: py, behind } = project(h.group.position);
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.
       // The offsets put the leader's start (10 px across, 7 px down from the label's corner) just past the bracket's corner.
       const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, diskRadius(h) * h.glowScale * 0.75 + 8);
       const gy = id === selected && markBox ? markBox.h / 2 + 9 : gx;
-      const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : p.x, my = id === selected && markBox ? markBox.y + markBox.h / 2 : p.y;
+      const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : px, my = id === selected && markBox ? markBox.y + markBox.h / 2 : py;
       const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([, b]) => b));
       const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + 6 && b.x + b.w + 6 > q.x && b.y < q.y + q.h + 4 && b.y + b.h + 4 > q.y);
       const fits = (b: Box) => b.x >= 4 && b.y >= 0 && b.x + b.w <= W - 4 && b.y + b.h <= H;
@@ -171,7 +235,7 @@ export function LabelUpdater() {
           }
         }
       }
-      const show = !p.behind && !!box;
+      const show = !behind && !!box;
       el.style.visibility = show ? "visible" : "hidden";
       el.classList.toggle("is-left", left);
       el.classList.toggle("is-below", below);
@@ -184,9 +248,8 @@ export function LabelUpdater() {
     // Backing (DESIGN.md, --bg-raised): UI gets a solid panel only while a body's disk, or
     // Saturn's ring, is behind it. Ring points are sampled where they land on screen, so a ring
     // seen edge-on doesn't back UI over empty sky.
-    const backed = document.querySelectorAll<HTMLElement>("[data-backing]");
     const circles: { id: BodyId; x: number; y: number; r: number; glow: boolean }[] = [];
-    const ring: { x: number; y: number }[] = [];
+    const ring: number[] = []; // x, y pairs
     for (const id of PRIORITY) {
       const h = registry.bodies[id];
       if (!h) continue;
@@ -195,7 +258,7 @@ export function LabelUpdater() {
       // A body a few pixels across doesn't hurt legibility, and backing for it would flicker as time scrubs.
       if (!s.behind && r >= 4) circles.push({ id, x: s.x, y: s.y, r: r * h.glowScale, glow: h.glowScale > 1.05 });
       const rr = LOOKS[id].ring;
-      if (rr) ringPoints(h, [rr[0], (rr[0] + rr[1]) / 2, rr[1]], RING_STEPS, (q) => ring.push(q));
+      if (rr) ringPoints(h, [rr[0], (rr[0] + rr[1]) / 2, rr[1]], RING_STEPS, (q) => ring.push(q.x, q.y));
     }
     const M = 8; // px of sky kept between a planet and unbacked text
     // Read every box before toggling any class, so the toggles don't force a layout per element.
@@ -214,7 +277,7 @@ export function LabelUpdater() {
       const m = own ? 4 : M;
       const x0 = b.x - m, y0 = b.y - m, x1 = b.x + b.w + m, y1 = b.y + b.h + m;
       return circles.some((c) => (c.id !== own || c.glow) && Math.hypot(Math.min(Math.max(c.x, x0), x1) - c.x, Math.min(Math.max(c.y, y0), y1) - c.y) < c.r)
-        || ring.some((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1);
+        || ring.some((x, i) => i % 2 === 0 && x > x0 && x < x1 && ring[i + 1] > y0 && ring[i + 1] < y1);
     });
     backed.forEach((el, i) => el.classList.toggle("is-backed", states[i]));
   }, 2);

@@ -1,7 +1,8 @@
 import { Masthead } from "../ui/Masthead";
 import { Sheet } from "../ui/Sheet";
 import { Placeholder } from "../ui/Placeholder";
-import { navigate } from "../state/router";
+import { useRailCovered } from "../ui/Sheet";
+import { followLink } from "../state/router";
 import { useStore } from "../state/store";
 import { AboutSheet } from "./LiveSky";
 import "./live.css";
@@ -10,12 +11,16 @@ import "./mars.css";
 /** Mars: Perseverance at Jezero crater, the sol clock and today's raw photos. Same grammar as the live sky. */
 export function MarsSurface() {
   const sheet = useStore((s) => s.sheet);
+  const selected = useStore((s) => s.selected);
+  const covered = useRailCovered();
   return (
-    <div className="live mars">
+    <main className="live mars">
+      <h1 className="visually-hidden" id="page-title" tabIndex={-1}>Mars surface</h1>
       <Placeholder className="mars-terrain" name="Jezero crater terrain (3D)" note="Orbital imagery draped on elevation; pin at Perseverance's last reported position; photo pins where each was taken" />
-      <Masthead source="NASA raw images" />
-      <button type="button" className="back-link label-mono" onClick={() => navigate("/")} data-obstacle>← Solar system</button>
-      <aside className="rail" aria-label="Selected photo" data-obstacle>
+      {/* No source until the raw-image feed is wired: the masthead makes no live claim for placeholders. */}
+      <Masthead />
+      <a href={`/?body=${selected}`} className="back-link label-mono" onClick={followLink} data-obstacle>← Solar system</a>
+      <aside className="rail" aria-label="Selected photo" inert={covered} data-obstacle>
         <p className="label-mono">Selected photo</p>
         <Placeholder className="ph-photo" name="Photo" note="Full raw image, tap to enlarge" />
         <Placeholder name="Photo facts" note="Camera · Sol · UTC time · credit NASA/JPL-Caltech" />
@@ -28,6 +33,6 @@ export function MarsSurface() {
       </section>
       {sheet === "about" && <AboutSheet />}
       {sheet && sheet !== "about" && <Sheet title="Sheet"><Placeholder name="Not used on this view" /></Sheet>}
-    </div>
+    </main>
   );
 }

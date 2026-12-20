@@ -1,4 +1,5 @@
 *, *::before, *::after { box-sizing: border-box; }
+:root { color-scheme: dark; } /* dark scrollbars and form controls: the defaults are near-white */
 html, body, #root { margin: 0; height: 100%; }
 body {
   background: var(--bg);

@@ -13,7 +13,9 @@ import "./live.css";
 export function LiveSky() {
   const sheet = useStore((s) => s.sheet);
   return (
-    <div className="live">
+    <main className="live">
+      {/* Focused when the view changes (src/App.tsx). Copy: the Home headline in docs/copy.md, once written. */}
+      <h1 className="visually-hidden" id="page-title" tabIndex={-1}>Cosmoscope</h1>
       <Scene />
       <LabelLayer />
       <Masthead source="astronomy-engine" />
@@ -27,16 +29,22 @@ export function LiveSky() {
           <Placeholder name="Light delay" note="Toggle: pulse from the selected body to Earth at true relative speed" />
         </Sheet>
       )}
-      {sheet === "details" && (
-        <Sheet title="Details">
-          {/* Phones only: the rail there shows the readouts instead. (Short desktop windows open this sheet too, for the photos; their rail keeps its headline.) */}
-          <Placeholder className="phone-only" name="Headline sentence" note="Distance + light time for this second, from the data" />
-          <Placeholder name="Photos of this body" note="NASA Image and Video Library grid, credited" />
-          <Placeholder name="Position table" note="One row per day, today marked" />
-        </Sheet>
-      )}
+      {sheet === "details" && <DetailsSheet />}
       {sheet === "about" && <AboutSheet />}
-    </div>
+    </main>
+  );
+}
+
+/** Titled with the body it covers in the rail. Its own component, so a new selection doesn't re-render the scene. */
+function DetailsSheet() {
+  const selected = useStore((s) => s.selected);
+  return (
+    <Sheet title={selected} kicker="Details">
+      {/* Phones and windows 720 px tall or less: their rail shows the readouts without it. (Desktop windows up to 840 px tall open this sheet for the photos.) */}
+      <Placeholder className="phone-only" name="Headline sentence" note="Distance + light time for this second, from the data" />
+      <Placeholder name="Photos of this body" note="NASA Image and Video Library grid, credited" />
+      <Placeholder name="Position table" note="One row per day, today marked" />
+    </Sheet>
   );
 }
 

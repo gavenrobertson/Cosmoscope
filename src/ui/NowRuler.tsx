@@ -1,18 +1,20 @@
 import { useEffect, useRef } from "react";
 import { DAY } from "../lib/astro";
-import { MONTHS, offsetText } from "../lib/format";
+import { MONTHS, offsetText, offsetWords } from "../lib/format";
 import { cssToken } from "../lib/oklch";
-import { getState, setOffset, setState, subscribe, useStore } from "../state/store";
+import { displayTime, getState, setOffset, setState, subscribe, useStore } from "../state/store";
 
 /** The signature control: one tick per day. Drag to move time; NOW snaps back. */
 export function NowRuler() {
   const ruler = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const offsetBox = useRef<HTMLParagraphElement>(null);
   const offset = useStore((s) => s.offsetMs);
+  const layersOpen = useStore((s) => s.sheet === "layers");
   const isNow = offset === 0;
 
   useEffect(() => {
-    const el = ruler.current!, cv = canvas.current!, ctx = cv.getContext("2d")!;
+    const el = ruler.current!, cv = canvas.current!, ctx = cv.getContext("2d")!, box = offsetBox.current!;
     const ppd = () => (innerWidth >= 768 ? 6 : 5);
     const draw = () => {
       const dpr = Math.min(devicePixelRatio, 2), w = el.clientWidth, h = el.clientHeight;
@@ -24,6 +26,8 @@ export function NowRuler() {
       const ink = cssToken("--ink"), faint = cssToken("--ink-faint"), accent = cssToken("--accent");
       ctx.font = `11px ${cssToken("--font-mono")}`;
       ctx.textBaseline = "top";
+      // While scrubbed the opaque offset box covers the ruler's right end: labels stop at its edge.
+      const right = w - 4 - (getState().offsetMs !== 0 ? box.offsetWidth : 0);
       for (let d = start; d <= start + half * 2 + 1; d++) {
         const x = Math.round(w / 2 + ((d * DAY - center) / DAY) * ppd());
         const date = new Date(d * DAY), first = date.getUTCDate() === 1, isToday = d === today;
@@ -35,7 +39,7 @@ export function NowRuler() {
         else if (getState().offsetMs !== 0) ctx.fillRect(Math.round(w / 2 + ((Date.now() - center) / DAY) * ppd()) - 1, h - len, 2, len);
         if (first) {
           const label = (date.getUTCMonth() === 0 ? `${MONTHS[0]} ${date.getUTCFullYear()}` : MONTHS[date.getUTCMonth()]).toUpperCase();
-          if (x + 4 + ctx.measureText(label).width > w - 4) continue;
+          if (x + 4 + ctx.measureText(label).width > right) continue;
           ctx.fillStyle = ink;
           ctx.fillText(label, x + 4, 6);
         }
@@ -45,13 +49,35 @@ export function NowRuler() {
     const unsub = subscribe(draw);
     const ro = new ResizeObserver(draw);
     ro.observe(el);
+    ro.observe(box); // its width follows the offset text
     const tick = window.setInterval(draw, 60000);
     document.fonts.ready.then(draw);
 
-    let drag: { x: number; start: number } | null = null;
-    const down = (e: PointerEvent) => { drag = { x: e.clientX, start: getState().offsetMs }; el.setPointerCapture(e.pointerId); };
-    const move = (e: PointerEvent) => { if (drag) setOffset(drag.start - ((e.clientX - drag.x) / ppd()) * DAY); };
-    const up = () => (drag = null);
+    // One pointer drives the ruler; a second finger or a right click is ignored. A tap (under 6 px of
+    // travel) moves the needle to the tapped day, so time can move without dragging (WCAG 2.5.7).
+    let drag: { id: number; x: number; start: number; far: boolean } | null = null;
+    // Within one pixel of now counts as now, so a drag back to the start doesn't leave "−0 d 00 h".
+    const snapped = (ms: number) => (Math.abs(ms) < DAY / ppd() ? 0 : ms);
+    const down = (e: PointerEvent) => {
+      if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+      drag = { id: e.pointerId, x: e.clientX, start: getState().offsetMs, far: false };
+      el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (Math.abs(e.clientX - drag.x) >= 6) drag.far = true;
+      setOffset(snapped(drag.start - ((e.clientX - drag.x) / ppd()) * DAY));
+    };
+    const up = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (e.type === "pointerup" && !drag.far && Math.abs(e.clientX - drag.x) < 6) {
+        // Whole days from where the press started: a tap on a tick lands on that day, and a tap
+        // within half a tick of the needle changes nothing.
+        const r = el.getBoundingClientRect();
+        setOffset(snapped(drag.start + Math.round((e.clientX - r.left - r.width / 2) / ppd()) * DAY));
+      }
+      drag = null;
+    };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
@@ -65,8 +91,10 @@ export function NowRuler() {
 
   function onKey(e: React.KeyboardEvent) {
     const o = getState().offsetMs, step = e.shiftKey ? 30 : 1;
+    // Home is now, not the minimum, so there's no End: the +100-year limit isn't a place anyone wants to jump to.
     const map: Record<string, number> = {
-      ArrowRight: o + step * DAY, ArrowLeft: o - step * DAY, PageUp: o + 365 * DAY, PageDown: o - 365 * DAY, Home: 0,
+      ArrowRight: o + step * DAY, ArrowUp: o + step * DAY, ArrowLeft: o - step * DAY, ArrowDown: o - step * DAY,
+      PageUp: o + 365 * DAY, PageDown: o - 365 * DAY, Home: 0,
     };
     if (!(e.key in map)) return;
     e.preventDefault();
@@ -80,18 +108,20 @@ export function NowRuler() {
         className="ruler"
         role="slider"
         tabIndex={0}
-        aria-label="Time offset from now. Arrow keys move one day, Shift for 30 days, Home returns to now."
+        aria-label="Time shown"
+        aria-describedby="ruler-keys"
         aria-valuemin={-36500}
         aria-valuemax={36500}
         aria-valuenow={Math.round(offset / DAY)}
-        aria-valuetext={offsetText(offset)}
+        aria-valuetext={offsetWords(offset, displayTime())}
         onKeyDown={onKey}
       >
         <canvas ref={canvas} />
         <span className="needle" aria-hidden="true" />
       </div>
-      <p className="ruler-offset label-mono" aria-hidden="true">{isNow ? "" : offsetText(offset)}</p>
-      <button type="button" className="ruler-btn" onClick={() => setState({ sheet: "layers" })}>Layers</button>
+      <p className="visually-hidden" id="ruler-keys">Arrow keys move one day, with Shift 30 days. Page Up and Page Down move a year. Home returns to now.</p>
+      <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true">{isNow ? "" : offsetText(offset)}</p>
+      <button type="button" className="ruler-btn" aria-expanded={layersOpen} onClick={() => setState({ sheet: "layers" })}>Layers</button>
       <button type="button" className="ruler-btn now-btn" onClick={() => setOffset(0)}>Now</button>
     </section>
   );

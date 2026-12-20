@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBLIQUITY } from "./looks";
-import { initTextures, isMissing, loadMap, pickTier } from "./textures";
+import { initTextures, isMissing, loadMap, pickTier, releaseMap } from "./textures";
 
 // Galactic-coordinate star map (south at the top, longitude increasing leftward),
 // rotated into the ecliptic frame with the J2000 galactic matrix.
@@ -35,15 +35,29 @@ export function Sky() {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
     let live = true;
+    const mat = mesh.material as THREE.MeshBasicMaterial;
     initTextures(gl)
       .then(() => loadMap("Sky/stars", pickTier("Sky/stars", 4096)))
       .then((map) => {
-        if (!live || isMissing(map)) return; // no stars beats a gray sphere
-        (mesh.material as THREE.MeshBasicMaterial).map = map;
-        (mesh.material as THREE.MeshBasicMaterial).needsUpdate = true;
+        if (!live) { releaseMap(map); return; }
+        if (isMissing(map)) return; // no stars beats a gray sphere
+        mat.map = map;
+        mat.needsUpdate = true;
         mesh.visible = true;
       });
-    return () => { live = false; };
+    // Frees the map and the GPU side. Under StrictMode the mesh is mounted again in development:
+    // three uploads the sphere again, and the map is loaded again.
+    return () => {
+      live = false;
+      if (mat.map) {
+        releaseMap(mat.map);
+        mat.map = null;
+        mat.needsUpdate = true;
+        mesh.visible = false;
+      }
+      mesh.geometry.dispose();
+      mat.dispose();
+    };
   }, [gl, mesh]);
   // Centered on the camera: stars sit at infinity.
   useFrame(({ camera }) => {

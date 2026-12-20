@@ -27,8 +27,9 @@ function ensureContext() {
   return ctx;
 }
 
+// Kept for the visit (about 6 MB a body, 55 MB for all nine); a failed render is dropped, so the next selection tries again.
 const loopFor = (id: BodyId) => {
-  if (!loops.has(id)) loops.set(id, renderBody(id, ensureContext().sampleRate));
+  if (!loops.has(id)) loops.set(id, renderBody(id, ensureContext().sampleRate).catch((e) => { loops.delete(id); throw e; }));
   return loops.get(id)!;
 };
 
@@ -36,13 +37,18 @@ async function play(id: BodyId, withWhoosh: boolean) {
   const c = ensureContext();
   playing = id;
   if (withWhoosh) {
-    whoosh ??= renderWhoosh(c.sampleRate);
-    void whoosh.then((buf) => {
+    whoosh ??= renderWhoosh(c.sampleRate).catch((e) => { whoosh = null; throw e; });
+    whoosh.then((buf) => {
       if (!getState().sound || !master) return;
       const s = c.createBufferSource(); s.buffer = buf; s.connect(master); s.start();
-    });
+    }, () => { /* no whoosh this flight; the next one retries */ });
   }
-  const buf = await loopFor(id);
+  let buf: AudioBuffer;
+  try { buf = await loopFor(id); } catch (e) {
+    if (playing === id) playing = null; // silent this time; selecting it again retries
+    console.warn(`Sound for ${id} failed to render`, e);
+    return;
+  }
   if (playing !== id || !getState().sound || !master) return; // superseded while rendering
   const now = c.currentTime;
   const gain = c.createGain();

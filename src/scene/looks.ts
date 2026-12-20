@@ -1,5 +1,6 @@
 // How each body looks. pole = IAU north pole, J2000 [RA, Dec] in degrees
-// (Archinal et al. 2018). rot = sidereal rotation period in hours (negative = retrograde).
+// (Archinal et al. 2018). rot = sidereal rotation period in hours (negative = retrograde); the
+// globes turn by the IAU rotation model in Body.tsx, so only Venus's cloud deck spins at this rate.
 // Maps come from scripts/build-textures.mjs; sources and credits are listed there.
 import * as THREE from "three";
 import type { BodyId } from "../lib/astro";
@@ -25,13 +26,16 @@ export interface Look {
   atmo?: { color: [number, number, number]; strength: number; scale: number };
   /** The bands churn slowly (Jupiter; Saturn's are too soft to show it). */
   flow?: boolean;
+  /** Flattening, (equatorial - polar) / equatorial radius; only the gas giants' shows. */
+  flat?: number;
 }
 
 export const LOOKS: Record<BodyId, Look> = {
   Sun: { pole: [286.13, 63.87], rot: 609.1, shading: "sun" },
   Mercury: { pole: [281.01, 61.42], rot: 1407.6, shading: "rocky", lunar: 0.85, normal: 1 },
+  // rot is the cloud tops' period (about 4 days, super-rotating): the map is the cloud deck, not the ground.
   Venus: {
-    pole: [272.76, 67.16], rot: -5832.5, shading: "giant", minnaert: 1.05, haze: [0.42, 0.38, 0.3],
+    pole: [272.76, 67.16], rot: -96, shading: "giant", minnaert: 1.05, haze: [0.42, 0.38, 0.3],
     atmo: { color: [1, 0.86, 0.62], strength: 0.5, scale: 1.03 },
   },
   Earth: {
@@ -42,8 +46,8 @@ export const LOOKS: Record<BodyId, Look> = {
     pole: [317.68, 52.89], rot: 24.623, shading: "rocky", lunar: 0.55, normal: 1, haze: [0.3, 0.2, 0.14],
     atmo: { color: [1, 0.7, 0.5], strength: 0.18, scale: 1.01 },
   },
-  Jupiter: { pole: [268.06, 64.5], rot: 9.925, shading: "giant", minnaert: 1.15, haze: [0.16, 0.14, 0.12], flow: true },
-  Saturn: { pole: [40.59, 83.54], rot: 10.656, shading: "giant", minnaert: 1.12, haze: [0.18, 0.16, 0.12], ring: [1.24, 2.27] },
+  Jupiter: { pole: [268.06, 64.5], rot: 9.925, shading: "giant", minnaert: 1.15, haze: [0.16, 0.14, 0.12], flow: true, flat: 0.0649 },
+  Saturn: { pole: [40.59, 83.54], rot: 10.656, shading: "giant", minnaert: 1.12, haze: [0.18, 0.16, 0.12], ring: [1.24, 2.27], flat: 0.098 },
   Uranus: {
     pole: [257.31, -15.18], rot: -17.24, shading: "giant", minnaert: 1.2, haze: [0.3, 0.45, 0.48],
     atmo: { color: [0.6, 0.9, 1], strength: 0.4, scale: 1.02 },
