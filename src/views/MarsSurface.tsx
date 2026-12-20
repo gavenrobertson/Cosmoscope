@@ -14,12 +14,14 @@ export function MarsSurface() {
   const selected = useStore((s) => s.selected);
   const covered = useRailCovered();
   return (
+    <>
+    {/* No source until the raw-image feed is wired: the masthead makes no live claim for placeholders.
+        Before <main>, so it's the page's banner landmark. */}
+    <Masthead />
     <main className="live mars">
       <h1 className="visually-hidden" id="page-title" tabIndex={-1}>Mars surface</h1>
       <Placeholder className="mars-terrain" name="Jezero crater terrain (3D)" note="Orbital imagery draped on elevation; pin at Perseverance's last reported position; photo pins where each was taken" />
-      {/* No source until the raw-image feed is wired: the masthead makes no live claim for placeholders. */}
-      <Masthead />
-      <a href={`/?body=${selected}`} className="back-link label-mono" onClick={followLink} data-obstacle>← Solar system</a>
+      <a href={`/?body=${selected}`} className="back-link label-mono" onClick={followLink} data-obstacle><span aria-hidden="true">←</span> Solar system</a>
       <aside className="rail" aria-label="Selected photo" inert={covered} data-obstacle>
         <p className="label-mono">Selected photo</p>
         <Placeholder className="ph-photo" name="Photo" note="Full raw image, tap to enlarge" />
@@ -34,5 +36,6 @@ export function MarsSurface() {
       {sheet === "about" && <AboutSheet />}
       {sheet && sheet !== "about" && <Sheet title="Sheet"><Placeholder name="Not used on this view" /></Sheet>}
     </main>
+    </>
   );
 }

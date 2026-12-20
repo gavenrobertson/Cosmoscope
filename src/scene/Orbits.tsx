@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { BODIES, DAY, scenePos } from "../lib/astro";
 import { tokenColor } from "../lib/oklch";
 import { displayTime } from "../state/store";
+import { reveal } from "./exposure";
 import { motion } from "./motion";
 import { registry } from "./registry";
 
@@ -38,6 +39,8 @@ export function Orbits() {
   }, [items]);
 
   const lastDay = useRef<number | null>(null);
+  // Their opacities before the reveal's share (exposure.ts): the orbits fade in with the planets.
+  const fade = useRef({ orbit: 0.55, tick: 0.9 }).current;
   useFrame(({ camera }) => {
     const t = displayTime();
     const day = Math.floor(t.getTime() / DAY);
@@ -73,8 +76,10 @@ export function Orbits() {
       closeUp ||= near;
     }
     const k = motion.reduced ? 1 : 0.08;
-    orbitMat.opacity += ((closeUp ? 0.12 : 0.55) - orbitMat.opacity) * k;
-    tickMat.opacity += ((closeUp ? 0.2 : 0.9) - tickMat.opacity) * k;
+    fade.orbit += ((closeUp ? 0.12 : 0.55) - fade.orbit) * k;
+    fade.tick += ((closeUp ? 0.2 : 0.9) - fade.tick) * k;
+    orbitMat.opacity = fade.orbit * reveal.k.value;
+    tickMat.opacity = fade.tick * reveal.k.value;
   });
   return <primitive object={group} />;
 }

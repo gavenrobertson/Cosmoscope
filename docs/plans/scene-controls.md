@@ -84,13 +84,13 @@ Everyone can do the one action, "Fly the live solar system", the whole way: fly 
 - Audit item 58 (the composer still renders 60 frames a second under reduced motion) matters more once motion can be switched off from the page. It's tracked with the camera fixes.
 
 ## Done when
-- [ ] Screenshots at 375 / 768 / 1440 and at 1024 × 600, at rest and with keyboard focus on the scene (frame and hint showing), reviewed and flaws fixed
-- [ ] Every key and button checked in the page: the camera's angle and distance change by the step, stop at the zoom limit, and a step during a flight isn't lost
-- [ ] Motion off: `motionTime` holds still, flights cut, the reveal doesn't play on reload, and the clock still ticks; the choice survives a reload; with reduced motion emulated, the switch reads off and is disabled
-- [ ] Tab order: …, the Fly-to list, the 3D view, the ruler, Layers, Now; no trap; focus visible on every new control
-- [ ] Contrast: the hint and button glyphs at least 4.5:1 on `--bg-raised`
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye (no icons, no pills, no amber, no glow)
-- [ ] Real copy in, recorded in copy.md
+- [ ] Screenshots at 375 / 768 / 1440 and at 1024 × 600, at rest and with keyboard focus on the scene (frame and hint showing), reviewed and flaws fixed. The hint shows only where the free band is 180 px tall or more and the screen 360 px wide or more, and not where a phone's band is under 120 px; elsewhere the frame shows alone and the 3D view's description carries the keys
+- [x] Every key and button checked in the page: the camera's angle and distance change by the step, stop at the zoom limit, and a step during a flight isn't lost (2026-12-20, with damping off: ← and the Turn buttons 15°, Shift+→ 45°, ↑ ↓ and the Tilt buttons 15°, + and − ×0.800 and ×1.250; 40 presses of + stop at the Sun's limit, 5.32 radii at 1440 × 900; ← pressed 150 ms into a flight to Jupiter lands about 15° round from the flight's own arrival)
+- [x] Motion off: `motionTime` holds still, flights cut, the reveal doesn't play on reload, and the clock still ticks; the choice survives a reload; with reduced motion emulated, the switch reads off and is disabled (`motionTime` held at the same value over 3 s and grew again once back on; the reveal's animations are `none` after a reload; `cosmoscope.motion` kept; the flight cut checked in the code, `start()` under `motion.reduced`)
+- [x] Tab order: …, the Fly-to list, the 3D view, the ruler, Layers, Now; no trap; focus visible on every new control (as built the six View buttons follow the 3D view, before the ruler)
+- [x] Contrast: the hint and button glyphs at least 4.5:1 on `--bg-raised` (`--ink-soft` 6.5:1, `--ink` 15.3:1)
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye (no icons, no pills, no amber, no glow)
+- [x] Real copy in, recorded in copy.md
 - [ ] Fresh code review and render review
 
 ## Status
@@ -102,3 +102,5 @@ Approved 2026-12-20 ("continue making better, improve UI"), with the recommended
 - No hold-to-repeat in v0.
 - The system's reduced-motion setting wins over the page switch.
 Build after the rail diet in `rail-redesign.md`, so the button row is placed against the shorter rail.
+
+**Built 2026-12-20.** Shipped: the 3D view is one tab stop after the Fly-to list (`role="application"`, "3D view"), with the arrow, Shift and +/− keys through `viewSteps.ts`; a step mid-flight ends the flight first. The focus frame outlines the free band (`--space-3` inside it from 768 px up, `--space-1` on phones and where the band is under 180 px; the whole scene between the rail's band and the ruler where a phone's band is under 120 px; left of a side sheet while one is open), with the key hint where there's room. Six View buttons (`--space-5` squares, 40 px hit areas; one row from 768 px up, three rows of two on phones, a row above the clock under 360 px wide). The Motion switch, first in the Layers sheet, remembered, the system setting winning; camera damping off under reduced motion. The scale note sits above the button row and hides under 660 px tall (the sheets end with it). The Sun's zoom limit is no longer 1.5 radii (see `audit-decisions.md`). Not done: no hold-to-repeat (as decided); Layers keeps its name; no screen-reader test with NVDA or VoiceOver yet; the screenshot set and a fresh code and render review are still open.

@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo } from "react";
+import { use, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as A from "astronomy-engine";
@@ -7,7 +7,7 @@ import { displayTime, useStore } from "../state/store";
 import { LOOKS, DEG, eqToScene, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
 import { cloudDrift, motion } from "./motion";
-import { exposure } from "./exposure";
+import { exposure, reveal, sceneReady } from "./exposure";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, sharpDistance, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
 
@@ -46,8 +46,19 @@ export function Bodies() {
   const gl = useThree((s) => s.gl);
   const maps = use(loadOverview(gl));
   // After the camera rig (-1), before the composer renders (1).
+  const frames = useRef(0);
   useFrame(({ camera, gl }) => {
     bufferHeight = gl.domElement.height;
+    // The maps are in: the reveal starts with the Sun (exposure.ts), on the second frame, once the
+    // first has compiled every shader (a long stall that would otherwise eat the CSS fades' start).
+    if (frames.current < 2 && ++frames.current === 2) sceneReady();
+    // The planets and orbits fade in with the planet labels' layer (scene.css: half a reveal after
+    // the canvas starts, over --dur-reveal): its opacity is their brightness, so CSS keeps one clock
+    // even when a frame stalls. 1 under reduced motion (no animation) or with no layer.
+    if (reveal.k.value < 1) {
+      const layer = document.querySelector(".labels");
+      reveal.k.value = layer ? parseFloat(getComputedStyle(layer).opacity) : 1;
+    }
     for (const h of Object.values(registry.bodies)) h?.frame?.(camera);
   }, 0);
   return BODIES.map((b) => <Body key={b.id} def={b} maps={maps} />);
@@ -62,6 +73,14 @@ function orient(group: THREE.Group, pole: A.Vector, origin: A.Vector) {
   axisX.copy(eqToScene([origin.x, origin.y, origin.z])).normalize();
   axisZ.crossVectors(axisX, axisY);
   group.quaternion.setFromRotationMatrix(axisM.makeBasis(axisX, axisY, axisZ));
+}
+
+/** Scales what a planet's material draws by the reveal (exposure.ts), so the planets fade in after the Sun. */
+function fadeIn(m: THREE.ShaderMaterial) {
+  m.uniforms.uReveal = reveal.k;
+  // The shaders (shaders.ts) end with main's closing brace.
+  m.fragmentShader = "uniform float uReveal;\n" + m.fragmentShader.replace(/}\s*$/, "  gl_FragColor *= uReveal;\n}");
+  return m;
 }
 
 function buildBody(def: BodyDef, maps: Overview) {
@@ -100,6 +119,9 @@ function buildBody(def: BodyDef, maps: Overview) {
     flat: look.flat,
     ring: ringR && maps.ring ? { inner: ringR[0], outer: ringR[1], map: maps.ring } : undefined,
   });
+  // The Sun shows first; the planets (each of their layers) fade in after it.
+  const later = (m: THREE.ShaderMaterial) => (look.shading === "sun" ? m : fadeIn(m));
+  later(material);
   const surface = new THREE.Mesh(sphere("surface", "overview"), material);
   bindSpace(surface, material);
   spin.add(surface);
@@ -108,7 +130,7 @@ function buildBody(def: BodyDef, maps: Overview) {
   if (look.earth) {
     material.uniforms.uNight.value = maps.night;
     material.uniforms.uClouds.value = maps.clouds;
-    const cm = cloudMaterial(maps.clouds);
+    const cm = later(cloudMaterial(maps.clouds));
     clouds = new THREE.Mesh(sphere("clouds", "overview"), cm);
     bindSpace(clouds, cm);
     spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
@@ -134,9 +156,10 @@ function buildBody(def: BodyDef, maps: Overview) {
       const R = surface.getWorldScale(scale).x * def.radius;
       const d = cam.distanceTo(sun) / R; // in Sun radii
       // The Sun is never flown to (the overview orbits it), so its detail goes by distance, not by
-      // DetailDirector: the fine sphere and large map come in once the overview map would show its
-      // texels (sharpDistance) and the Sun is in view, and go once the camera is a little farther
-      // out (not when it turns away), so neither edge makes the maps load and unload over and over.
+      // DetailDirector: the fine sphere (and its largest map, which LOOKS caps at the overview's 1k)
+      // comes in once the overview map would show its texels (sharpDistance) and the Sun is in view,
+      // and goes once the camera is a little farther out (not when it turns away), so neither edge
+      // makes the sphere swap over and over.
       const sharp = sharpDistance(pickTier(first, OVERVIEW), bufferHeight, (camera as THREE.PerspectiveCamera).fov);
       let near = d < sharp * 1.25;
       if (near && level !== "high") {
@@ -145,7 +168,9 @@ function buildBody(def: BodyDef, maps: Overview) {
       }
       setLevel(near ? "high" : "overview");
       setMesh(near ? "high" : "overview");
-      const far = smoothstep(d, 1.5, 10);
+      // Close values at the zoom limit (CameraRig: the disk fits the free band), full strength from
+      // 10 radii out, or twice the limit where the band is small and the limit far.
+      const far = smoothstep(d, exposure.sunNear, Math.max(10, 2 * exposure.sunNear));
       // Does the disk cover the whole frame? Each corner's line of sight must pass within R of the
       // centre (a little inside it to switch on, so the pixel ratio doesn't flicker at the edge).
       if (d < 8) {
@@ -170,7 +195,9 @@ function buildBody(def: BodyDef, maps: Overview) {
       // sky stays dark behind the readouts.
       const fall = lerp(8, 3.4, smoothstep(d, 4, 16));
       const gain = lerp(0.35, 1, smoothstep(d, 2, 8));
-      cm.uniforms.uLimb.value = limb;
+      // The glow ramps up over 0.06 radii from uLimb (shaders.ts): start it just under the disk, which
+      // hides it, so no dark seam shows between the limb and the corona once the edge is in view.
+      cm.uniforms.uLimb.value = limb - 0.05;
       cm.uniforms.uFall.value = fall;
       cm.uniforms.uGain.value = gain;
       glowScale = coronaReach(fall, limb, gain);
@@ -187,13 +214,13 @@ function buildBody(def: BodyDef, maps: Overview) {
   }
   let shell: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> | null = null;
   if (look.atmo) {
-    const am = atmosphereMaterial(look.atmo.color, look.atmo.strength);
+    const am = later(atmosphereMaterial(look.atmo.color, look.atmo.strength));
     shell = new THREE.Mesh(sphere("shell", "overview"), am);
     bindSpace(shell, am);
     tilt.add(shell);
   }
   if (ringR && maps.ring) {
-    const rm = ringMaterial(maps.ring, def.radius, look.flat);
+    const rm = later(ringMaterial(maps.ring, def.radius, look.flat));
     const ring = new THREE.Mesh(ringGeometry(ringR[0], ringR[1]), rm);
     bindSpace(ring, rm);
     tilt.add(ring);
@@ -242,7 +269,8 @@ function buildBody(def: BodyDef, maps: Overview) {
 
   function wanted(): Record<string, Slot> {
     const tier = (key: string, high: number) => ({ key, size: pickTier(key, level === "high" ? high : OVERVIEW) });
-    const slots: Record<string, Slot> = { color: tier(colorKey(def.id, month), maxTier) };
+    // A body's color map tops out at its LOOKS cap (the Sun's: its larger maps add nothing, below).
+    const slots: Record<string, Slot> = { color: tier(colorKey(def.id, month), Math.min(maxTier, look.maxMap ?? maxTier)) };
     if (look.earth) {
       slots.night = tier("Earth/night", maxTier);
       slots.clouds = tier("Earth/clouds", maxTier);

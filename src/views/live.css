@@ -30,10 +30,15 @@
 /* Pinned to the top, not centred, so the readouts stay put across bodies (Mars adds an action) and window heights. */
 .rail {
   position: absolute; z-index: 2; right: var(--inset); top: calc(var(--masthead-h) + var(--space-6));
-  width: var(--rail-w); display: grid; gap: var(--space-3);
+  width: var(--rail-w); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3) var(--space-4);
 }
+.rail > * { grid-column: 1 / -1; }
 /* Always backed, at every width: orbit lines and stars otherwise read as rules and punctuation in the readouts. */
 .rail[data-backing]::after { opacity: 1; }
+/* The "Selected" line ends in MI · KM; on phones the name's line ends in Details (docs/plans/rail-redesign.md).
+   Grid cells, not wrappers: each control is in the DOM once, so a breakpoint moves it without remounting it. */
+.rail > .rail-kicker { grid-column: 1; align-self: baseline; }
+.rail > .units { grid-column: 2; align-self: baseline; justify-self: end; }
 .body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
 .ph-photos { min-height: 96px; }
 
@@ -60,56 +65,64 @@
   .readouts > div { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-2) 0; }
   .readouts > div + div { border-top: 1px solid var(--line); }
 }
-/* The rail shows its own headline from 768 px up in windows over 720 px tall, so the Details sheet's copy is for
-   phones and short windows (and stays hidden if a phone rotates past 768 with the sheet open). */
-@media (min-width: 768px) and (min-height: 721px) { .phone-only { display: none; } }
+/* Underlined text, not a border: a border sat 6 px under the baseline and doubled the rules around it. */
 .rail-action {
-  justify-self: start; font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.2em;
-  padding: var(--space-2) 0; border-bottom: 1px solid var(--line); text-decoration: none; /* links too: the border is the underline */
+  font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.2em; padding: var(--space-2) 0;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line);
 }
-@media (hover: hover) { .rail-action:hover { border-bottom-color: var(--ink); } }
-.rail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-/* From 768 px up the actions underline like MI · KM beside them, on one baseline: a border sat 6 px
-   lower and doubled the Fly-to list's rule. (Phones keep the border: it closes the readouts block.) */
-@media (min-width: 768px) {
-  .rail-actions { align-items: baseline; }
-  .rail-action { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
-}
-@media (min-width: 768px) and (hover: hover) { .rail-action:hover { text-decoration-color: var(--ink); } }
-/* Miles or kilometres: the chosen one in ink and underlined; hover changes color only. Pushed to the row's end. */
-/* The negative margins keep the larger hit areas from growing the row or pulling KM off the
-   rail's right edge, where the readout units end. */
-.units { margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) auto; display: flex; align-items: center; gap: var(--space-1); font: 400 11px/1 var(--font-mono); color: var(--ink-soft); }
-.units button { padding: var(--space-3) var(--space-1); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
-.units button:hover, .units button[aria-pressed="true"] { color: var(--ink); }
+@media (hover: hover) { .rail-action:hover { text-decoration-color: var(--ink); } }
+.rail-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+/* Miles or kilometres: the chosen one in ink and underlined; hover changes color only. Ends its line.
+   The negative margins keep the larger hit areas (35 px tall) from making the line taller or pulling KM off
+   the rail's right edge, where the readout units end.
+   Each button's --space-2 side padding is the whole gap to the dot (no flex gap), room for the ring inside it. */
+.units { margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2)); display: flex; align-items: baseline; font: 400 11px/1 var(--font-mono); color: var(--ink-soft); }
+.units button { padding: var(--space-3) var(--space-2); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.units button[aria-pressed="true"] { color: var(--ink); }
+@media (hover: hover) { .units button:hover { color: var(--ink); } }
+/* The ring inside the hit area, as on the ruler's buttons: outside it, it crossed the rail panel's top line. */
+.units button:focus-visible { outline-offset: -4px; }
 .units button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
-/* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on
-   phones, so it ends --space-4 or more above the scale note's panel. The thresholds fit the tallest rail
-   (Mars): with its photos it needs a window 824 px tall, without them 719 px, without the headline too 631 px. */
-@media (min-width: 768px) and (max-height: 840px) {
+/* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on phones,
+   so its panel ends --space-3 or more above the scale note's. Every body's rail is the same height: with the
+   photos it needs a window 784 px tall, without them 644 px (below that the scale note hides, next rule). */
+@media (min-width: 768px) and (max-height: 799px) {
   .rail { top: calc(var(--masthead-h) + var(--space-4)); }
   .rail .ph-photos { display: none; }
-  .rail .details-btn { display: inline-block; }
 }
-/* 720 px tall or less the headline goes to the Details sheet as well (1024 x 660, Mars). */
-@media (min-width: 768px) and (max-height: 720px) { .rail .ph-headline { display: none; } }
-/* 640 px tall or less the scale note hides, as the rail reaches the clock panel's bottom edge, where the note
-   sits (1024 x 600, Mars). Lower still (844 x 390, 200 % zoom) the rail scrolls
-   above the ruler, ending where the clock's panel ends. It draws its panel itself, as a scroll box
-   clips and scrolls the ::after backing; panel edges stay where the backing put them. */
-@media (min-width: 768px) and (max-height: 640px) {
+/* Under 660 px tall the scale note has no room between the rail and the View buttons: it hides, and the
+   Details and About sheets end with it, as on phones. */
+@media (min-width: 768px) and (max-height: 659px) {
   .scale-note { display: none; }
+}
+/* Under 600 px tall, as a last resort, the rail scrolls, ending --space-3 above the View buttons
+   (844 x 390, 200 % zoom). It draws its panel itself, as a scroll box clips and scrolls the ::after
+   backing; panel edges stay where the backing put them. */
+@media (min-width: 768px) and (max-height: 599px) {
+  /* MI · KM's hit area would reach past the scroll box's top edge and clip its focus ring; the line grows instead. */
+  .rail .units { margin-top: 0; }
   .rail[data-backing] { /* the live rail; the Mars view's v0 rail has no backing */
     --backing-x: 0px; --backing-y: 0px; /* the box is the panel now (labels keep off it by these) */
     top: calc(var(--masthead-h) + var(--space-4) - var(--space-3)); right: calc(var(--inset) - var(--space-3));
     width: calc(var(--rail-w) + 2 * var(--space-3)); padding: var(--space-3);
-    max-height: calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-4) + 2 * var(--space-3));
+    /* ...or, if that's sooner, --space-3 under the readouts (padding, the name's line, the gap, three ledger rows
+       of a value and --space-1 above and below, four hairlines), so the fold falls between the readouts and Go to
+       surface instead of through its words. */
+    max-height: min(calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-4) - var(--space-5)),
+      calc(3 * var(--space-3) + 32px + 3 * (2 * var(--space-1) + 26px) + 4px));
     overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) var(--bg-raised);
     background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line);
   }
   .rail[data-backing]::after { content: none; }
+  /* The fold cue, as on phones: the panel's bottom line in --ink-soft while more is below it. */
+  .rail[data-backing].is-folded { box-shadow: inset 0 -1px 0 var(--ink-soft), inset 0 0 0 1px var(--line); }
+  /* As the phone's short rail does: the kicker goes, MI · KM ends the name's line, the name drops to the phone
+     size and the ledger rows tighten, so the three readouts show whole and the fold falls under them. */
+  .rail > .rail-kicker { display: none; }
+  .rail > .body-name { grid-column: 1; grid-row: 1; align-self: baseline; font-size: 32px; }
+  .rail > .units { grid-row: 1; }
+  .rail .readouts > div { padding: var(--space-1) 0; }
 }
-.details-btn { display: none; }
 .body-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 /* A taller hit area that doesn't move the rows: 30 px on a 29 px pitch. */
 .body-list button { font: 400 11px/2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); padding-block: var(--space-1); margin-block: calc(-1 * var(--space-1)); }
@@ -119,7 +132,7 @@
 /* The clock: the biggest thing on screen. Amber only at now. */
 .clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
 .clock-time {
-  font: 300 clamp(84px, 15vw, 236px)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
+  display: block; font: 300 clamp(84px, 15vw, 236px)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
   letter-spacing: -0.005em; color: var(--ink);
   /* The face has about 0.1em of space above its numerals: take it out of the top margin, so the gaps
      the eye sees are the scale's (20 px date to digits, 12 px digits to state) at every size. */
@@ -128,10 +141,34 @@
 .clock-state { color: var(--ink); }
 .clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
 
-/* Same backing inset and bottom as the clock, and the rail's width, so its panel shares the clock's bottom
-   edge and the rail's left and right edges. Always backed, like the rail: stars otherwise sit in its 11 px text. */
-.scale-note { position: absolute; z-index: 1; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); width: var(--rail-w); text-align: right; text-transform: none; letter-spacing: 0; }
+/* Above the View buttons, with the rail's width, so its panel shares the rail's left and right edges; the
+   panel ends --space-3 above the buttons. Always backed, like the rail: stars otherwise sit in its 11 px text. */
+.scale-note {
+  position: absolute; z-index: 1; right: var(--inset); width: var(--rail-w); text-align: right; text-transform: none; letter-spacing: 0;
+  bottom: calc(var(--ruler-h) + var(--space-4) + var(--space-5) + 2 * var(--space-3));
+}
 .scale-note[data-backing]::after { opacity: 1; }
+
+/* The View buttons (docs/plans/scene-controls.md): square text buttons, a panel's fill and hairline. From
+   768 px up one row of six, flush with the rail's right edge, its bottom level with the clock's. The square is
+   the span; the button reaches --space-1 past it, so neighbouring hit areas (40 px) meet without overlapping. */
+.view-controls {
+  position: absolute; z-index: 2; right: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4));
+  display: grid; grid-template-columns: repeat(6, var(--space-5)); gap: var(--space-2);
+}
+.view-controls button { padding: var(--space-1); margin: calc(-1 * var(--space-1)); color: var(--ink-soft); }
+.view-controls span {
+  display: grid; place-items: center; width: var(--space-5); height: var(--space-5);
+  background: var(--bg-raised); border: 1px solid var(--line); font: 500 16px/1 var(--font-body);
+}
+/* Barlow draws + and − about 8 px wide at 16 px, against 13 px for the arrows: the zoom pair a step up the
+   scale, so the six read as one set. */
+.view-controls span.is-zoom { font-size: 20px; }
+/* Hover brightens the glyph; nothing else changes. */
+@media (hover: hover) { .view-controls button:hover { color: var(--ink); } }
+/* The standard ring, round the square rather than the larger hit area. */
+.view-controls button:focus-visible { outline: none; color: var(--ink); }
+.view-controls button:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* The Now Ruler. */
 .ruler-wrap {
@@ -162,7 +199,7 @@
 
 /* Sheets: right side on tablet and desktop, bottom on phones. */
 .sheet {
-  position: absolute; z-index: 3; top: var(--masthead-h); right: 0; bottom: var(--ruler-h); width: 360px;
+  position: absolute; z-index: 3; top: var(--masthead-h); right: 0; bottom: var(--ruler-h); width: var(--sheet-w);
   background: var(--bg-raised); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
   display: grid; grid-template-rows: auto 1fr; overflow: hidden;
 }
@@ -183,11 +220,25 @@
 .credits { display: grid; gap: var(--space-2); }
 .credits dl { display: grid; gap: var(--space-1); }
 .credits dt { font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); margin-top: var(--space-2); }
-.credits dd { font: 400 16px/1.5 var(--font-body); color: var(--ink-soft); }
+.credits dd, .sheet-text { font: 400 16px/1.5 var(--font-body); color: var(--ink-soft); }
+.affiliation { border-top: 1px solid var(--line); padding-top: var(--space-3); } /* closes the credits; not one of them */
+/* On phones and in windows under 660 px tall the scene has no room for the scale note, so the sheets end with it. */
+@media (min-width: 768px) and (min-height: 660px) { .sheet-scale-note { display: none; } }
+
+/* The Motion switch, first in the Layers sheet: Sound's pattern, the state in the words and in ink when on. */
+.motion-switch { display: grid; justify-items: start; gap: var(--space-2); }
+.motion-btn { padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); color: var(--ink-soft); }
+.motion-btn[aria-pressed="true"] { color: var(--ink); }
+.motion-btn[aria-disabled="true"] { cursor: default; }
+/* The standard ring, round the words: round the hit area it crossed the Spacecraft row's top line. */
+.motion-btn:focus-visible { outline: none; }
+.motion-btn:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (hover: hover) { .motion-btn:not([aria-disabled="true"]):hover { color: var(--ink); } }
 .credits a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
-.credits a:hover { text-decoration-color: var(--ink); }
+@media (hover: hover) { .credits a:hover { text-decoration-color: var(--ink); } }
 
 @media (max-width: 767px) {
+  .masthead { gap: var(--space-3); } /* at 375 px --space-4 pushed About 5 px past the inset */
   .brand { font-size: 11px; letter-spacing: 0.28em; }
   .source-name { display: none; }
   .about-btn { margin-left: var(--space-1); }
@@ -195,22 +246,27 @@
   .sound-state { display: none; }
   .sound-btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
   .source-verb { display: none; }
-  .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; gap: var(--space-2); padding-top: var(--space-2); }
+  .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; row-gap: var(--space-2); padding-top: var(--space-2); }
+  /* Details joins the name's line, flush right; the actions row keeps only Mars's Go to surface. The negative
+     margin keeps Details' 29 px target from making the line taller. */
+  .rail-actions { display: contents; }
+  .rail > .body-name { grid-column: 1; align-self: baseline; }
+  .rail .details-btn { grid-row: 2; grid-column: 2; align-self: baseline; justify-self: end; margin-block: calc(-1 * var(--space-2)); }
+  .rail .go-surface { grid-column: 1 / -1; justify-self: start; }
   /* Under the masthead the rail's backing is a full-width band, always on, so the two read as one panel:
      no line between them, one line under the rail. */
   .rail[data-backing]::after { inset: 0 calc(-1 * var(--inset)) calc(-1 * var(--space-3)); border-width: 0 0 1px; }
   .masthead[data-backing]::after { border-width: 0; }
-  .ph-headline { display: none; } /* in the Details sheet on phones; the readouts carry the numbers here */
   .readout-val { font-size: 20px; }
-  .readouts { border-bottom: 0; } /* the action links' underline and the list's rule follow within 46 px */
-  .body-list { border-top: 0; padding-top: 0; } /* the action link's underline already closes that block */
+  .body-list { border-top: 0; padding-top: 0; } /* the readouts' bottom rule is 8 px above it */
   .body-name { font-size: 32px; }
   .ph-photos { display: none; }
-  .details-btn { display: inline-block; }
   .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
   .clock[data-backing]::after { border-bottom-width: 0; } /* the ruler's top line is its edge */
   .clock-time { font-size: 23vw; }
   .ruler-offset, .scale-note { display: none; }
+  /* Three rows of two at the right inset, the bottom level with the clock's, right of its digits. */
+  .view-controls { bottom: calc(var(--ruler-h) + var(--space-3)); grid-template-columns: repeat(2, var(--space-5)); }
   .ruler-btn { padding: 0 var(--space-3); letter-spacing: 0.2em; }
   /* Everything between masthead and ruler: a partial height cut through the rail's rows. The rail under it
      is hidden, so Tab doesn't walk through buttons nobody can see. */
@@ -227,17 +283,71 @@
 /* On phones the rail is a top block over the clock's column, so it scrolls, ending --space-2 above the clock's
    panel: the clock is its date and state lines (11 px mono, line-height 1.3), its margins, and 0.8 of the time's size
    (0.7 net, the top margin gives back 0.1). The "Selected" kicker goes and the readouts tighten, so on load the
-   fold falls under the readouts, not through their values (phone landscape, 360 px tall and up). */
-@media (max-width: 767px) and (max-height: 560px) {
+   fold falls under the readouts, not through their values (phone landscape, 360 px tall and up). The live rail
+   leaves its "Selected" kicker out there and MI · KM ends the name's line, after Details. Narrow phones (under
+   360 px wide, 640 px tall or less) take this form too: the full rail's band covered most of the scene there. */
+@media (max-width: 767px) and (max-height: 560px), (max-width: 359px) and (max-height: 640px) {
   .rail > .label-mono { display: none; }
-  .rail .readouts { padding-block: var(--space-2); }
+  .rail { grid-template-columns: minmax(0, 1fr) auto auto; }
+  /* Name, MI · KM, then Details flush right: left to right in the DOM's order, so focus follows the line. */
+  .rail .details-btn { grid-row: 1; grid-column: 3; }
+  .rail > .units { grid-row: 1; grid-column: 2; }
+  .rail .readouts { padding-block: var(--space-2); border-bottom: 0; } /* the band's line closes them, 12 px lower */
   .rail[data-backing] {
     --backing-x: 0px; --backing-y: 0px; /* the box is the band now (labels keep off it by these) */
     inset: var(--masthead-h) 0 auto 0; padding: var(--space-2) var(--inset) var(--space-3);
-    max-height: calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-3) - var(--space-2)
-      - (2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * var(--clock-size)));
+    /* The phone clock is 23vw where the short-window size isn't set (narrow phones 561 to 640 px tall). */
+    --rail-max: calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-3) - var(--space-2)
+      - (2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * var(--clock-size, 23vw)));
+    /* ...and no further than --space-3 under the readouts (the name's line, the readouts' top line, padding,
+       label, gap and value, the band's line), so Go to surface and the Fly to list scroll below the fold
+       instead of being cut through their words, and the scene keeps the rest. */
+    max-height: min(var(--rail-max), calc(var(--space-2) + 32px + var(--space-2)
+      + 1px + 2 * var(--space-2) + 1.3 * 11px + var(--space-2) + 20px + var(--space-3) + 1px));
     overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) var(--bg-raised);
     background: var(--bg-raised); border-bottom: 1px solid var(--line);
   }
   .rail[data-backing]::after { content: none; }
+  /* The fold cue: while more of the rail is below the fold (BodyRail sets is-folded), the band's line is in
+     --ink-soft, so a scroll box with no visible scrollbar (touch, overlay scrollbars) doesn't read as complete. */
+  .rail[data-backing].is-folded { border-bottom-color: var(--ink-soft); }
+}
+/* 268 px tall or less (320 x 256: 1280 x 1024 at 400 %) the band is under 38 px, too short for the 32 px name: it
+   drops to the kicker's size, so the name's line shows whole and the fold falls under it, above the readouts' labels. */
+@media (max-width: 767px) and (max-height: 268px) {
+  .rail > .body-name { font: 400 11px/1.3 var(--font-mono); letter-spacing: 0.1em; }
+}
+
+/* Under 360 px wide the clock's digits (23vw) reach the block: the buttons sit above the clock instead, in one
+   row of six (a block three rows tall reached the rail's band at 320 x 568), its bottom --space-3 over the
+   clock's panel. The clock's height: its date and state lines, margins, and 0.7 of the time's size (as for the
+   rail above). */
+@media (max-width: 359px) {
+  .view-controls {
+    grid-template-columns: repeat(6, var(--space-5));
+    bottom: calc(var(--ruler-h) + var(--space-3) + 2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * 23vw + 2 * var(--space-3));
+  }
+}
+/* Under 360 px wide and 560 px tall (1280 x 1024 at 400 %) the row above the clock reached the masthead: back to
+   three rows of two at the bottom right, beside the smaller clock (two rows of three ran under its panel). */
+@media (max-width: 359px) and (max-height: 560px) {
+  /* Bottom level with the clock's, or, where the clock is the shorter (under about 350 px tall), top level with its
+     panel's top, so the two blocks share a top line --space-2 under the rail's band (320 x 256). The clock's height
+     as for the rail above; the block's is three squares and two gaps. */
+  .view-controls {
+    grid-template-columns: repeat(2, var(--space-5));
+    bottom: min(calc(var(--ruler-h) + var(--space-3)),
+      calc(var(--ruler-h) + 2 * var(--space-3) + 2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * var(--clock-size))
+        - 3 * var(--space-5) - 2 * var(--space-2));
+  }
+}
+/* Under 360 px the three readout columns size to their content, first flush left and last flush right: equal
+   columns left the labels a word space apart ("FROM EARTH LIGHT TIME"). */
+@media (max-width: 359px) {
+  .readouts { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+}
+/* Under 375 px the masthead's time goes (the clock below shows the same second, its date line ends in UTC); the
+   live dot stays. About ran past the screen's edge at 320 px. */
+@media (max-width: 374px) {
+  .masthead .source-time { display: none; }
 }

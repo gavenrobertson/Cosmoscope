@@ -1,13 +1,40 @@
 // Motion you can see that isn't the clock: the Sun's surface boiling, Earth's clouds drifting,
 // Jupiter's bands churning (docs/plans/arrival-and-life.md, step 1). It runs on real seconds,
-// sped up so it shows, not on the displayed time, and it holds still under reduced motion.
+// sped up so it shows, not on the displayed time, and it holds still under reduced motion: the
+// system's setting, or the Motion switch in the Layers sheet (docs/plans/scene-controls.md).
 // Positions, times and every number on screen still follow the clock.
+import { useSyncExternalStore } from "react";
 import * as THREE from "three";
+import { getState, subscribe } from "../state/store";
 
 const query = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-/** Follows the visitor's setting live, so turning reduced motion on mid-visit stops the scene at once. */
-export const motion = { reduced: query?.matches ?? false };
-query?.addEventListener("change", (e) => { motion.reduced = e.matches; });
+/**
+ * reduced: the scene holds still, because the visitor switched motion off or their system asks for
+ * reduced motion. system: the system asks (it wins: the switch then reads off and can't be used).
+ * Both follow their sources live, so either change stops or restarts the scene at once.
+ */
+export const motion = { reduced: false, system: false };
+
+const listeners = new Set<() => void>();
+function follow() {
+  const system = query?.matches ?? false, reduced = system || getState().motionOff;
+  if (reduced === motion.reduced && system === motion.system) return;
+  motion.reduced = reduced;
+  motion.system = system;
+  listeners.forEach((l) => l());
+}
+follow();
+query?.addEventListener("change", follow);
+subscribe(follow);
+
+function onMotion(l: () => void) {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
+/** "on", "off" (the visitor's switch), or "system" (the system asks for reduced motion). Re-renders on change. */
+export function useMotion(): "on" | "off" | "system" {
+  return useSyncExternalStore(onMotion, () => (motion.system ? "system" : motion.reduced ? "off" : "on"));
+}
 
 /**
  * Seconds of motion so far, shared by every material that moves on its own (one uniform object,

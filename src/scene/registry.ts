@@ -1,5 +1,6 @@
 // Shared handles between the 3D scene (inside the Canvas) and DOM overlays (outside it).
 import type * as THREE from "three";
+import type { OrbitControls } from "three-stdlib";
 import type { BodyId } from "../lib/astro";
 
 export type DetailLevel = "overview" | "high";
@@ -28,4 +29,8 @@ export const registry: {
   ticks: THREE.LineSegments[];
   camera: THREE.PerspectiveCamera | null;
   canvasHost: HTMLDivElement | null;
-} = { bodies: {}, labels: {}, mark: null, ticks: [], camera: null, canvasHost: null };
+  /** The scene's orbit controls, for the view steps (viewSteps.ts) outside the Canvas. */
+  controls: OrbitControls | null;
+  /** Ends a camera flight at once, at its destination (CameraRig); does nothing between flights. */
+  endFlight: () => void;
+} = { bodies: {}, labels: {}, mark: null, ticks: [], camera: null, canvasHost: null, controls: null, endFlight: () => {} };

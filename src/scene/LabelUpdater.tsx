@@ -79,6 +79,9 @@ export function LabelUpdater() {
     const rectOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); put(r.left); put(r.top); put(r.width); put(r.height); };
     put(obstacles.length); obstacles.forEach(rectOf);
     put(backed.length); backed.forEach((el) => { if (!labelEls.includes(el)) rectOf(el); });
+    // The scene's focus frame, while it shows (scene.css): its lines are kept off labels like day ticks.
+    const frameEl = host.matches(":focus-visible") ? document.querySelector<HTMLElement>(".scene-focus") : null;
+    put(frameEl ? 1 : 0); if (frameEl) rectOf(frameEl);
     if (st.sig.length !== n) { st.sig.length = n; changed = true; }
     if (!changed) return;
     st.dirty = false;
@@ -150,6 +153,12 @@ export function LabelUpdater() {
       }
       if (b.width && b.height) placed.push({ x: b.left - hostRect.left - mx, y: b.top - hostRect.top - my, w: b.width + 2 * mx, h: b.height + 2 * my });
     });
+    // A body whose centre is under a panel is hidden by it, and its brackets would only poke out past the panel's
+    // edge (320 x 256, where the band above the clock is too short to frame a body in): no brackets then.
+    if (markBox && registry.mark) {
+      const cx = markBox.x + markBox.w / 2, cy = markBox.y + markBox.h / 2;
+      if (placed.some((q) => cx > q.x && cx < q.x + q.w && cy > q.y && cy < q.y + q.h)) registry.mark.style.visibility = "hidden";
+    }
 
     // A unit switch or a new selection shows at once, not at the next second.
     const refreshValues = sec !== st.lastSecond || units !== st.lastUnits || selected !== st.lastSelected;
@@ -193,6 +202,16 @@ export function LabelUpdater() {
         }
       }
     }
+    // The focus frame's four lines, along the middle of its 2 px border, as four more segments: a label that
+    // can only sit across one (the selected body's, in the gutter beside the rail) gets the solid backing,
+    // which covers the line, instead of the line running through its name.
+    if (frameEl) {
+      const f = frameEl.getBoundingClientRect();
+      const x0 = f.left - hostRect.left + 1, y0 = f.top - hostRect.top + 1, x1 = f.right - hostRect.left - 1, y1 = f.bottom - hostRect.top - 1;
+      if (st.segs.length < segN + 16) { const g = new Float32Array(segN + 16); g.set(st.segs); st.segs = g; }
+      st.segs.set([x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0], segN);
+      segN += 16;
+    }
     const segs = st.segs;
     const onTicks = (b: Box) => {
       for (let i = 0; i < segN; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
@@ -205,11 +224,15 @@ export function LabelUpdater() {
       const h = registry.bodies[id];
       if (!el || !h) continue;
       // Only the selected body, the Sun and Earth carry a value; any other label's is cleared, so a
-      // body selected earlier doesn't keep a stale distance.
+      // body selected earlier doesn't keep a stale distance. Selected, Earth shows its measured distance
+      // from the Sun like any other body; otherwise "You are here", which is no measurement, so it goes
+      // without the tick brackets (scene.css).
       if (refreshValues) {
         const v = el.querySelector(".label-val");
-        const value = id === "Earth" ? "You are here" : id === selected || id === "Sun" ? distShort(readout(id, displayTime()).km, units) : "";
+        const here = id === "Earth" && id !== selected;
+        const value = here ? "You are here" : id === selected || id === "Sun" ? distShort(readout(id, displayTime()).km, units) : "";
         if (v && v.textContent !== value) v.textContent = value;
+        v?.classList.toggle("is-plain", here);
       }
       const { x: px, y: py, behind } = project(h.group.position);
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.

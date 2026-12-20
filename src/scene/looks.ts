@@ -28,10 +28,14 @@ export interface Look {
   flow?: boolean;
   /** Flattening, (equatorial - polar) / equatorial radius; only the gas giants' shows. */
   flat?: number;
+  /** Largest color map tier to load, in texels across, if smaller than the device's. */
+  maxMap?: number;
 }
 
 export const LOOKS: Record<BodyId, Look> = {
-  Sun: { pole: [286.13, 63.87], rot: 609.1, shading: "sun" },
+  // The Sun's surface is drawn in the shader; its map is only a faint large-scale mottling. At its
+  // closest view (the disk filling the free band) the 1k and 4k maps render the same, 2x screens too.
+  Sun: { pole: [286.13, 63.87], rot: 609.1, shading: "sun", maxMap: 1024 },
   Mercury: { pole: [281.01, 61.42], rot: 1407.6, shading: "rocky", lunar: 0.85, normal: 1 },
   // rot is the cloud tops' period (about 4 days, super-rotating): the map is the cloud deck, not the ground.
   Venus: {

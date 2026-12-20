@@ -20,7 +20,14 @@ export interface State {
   sound: boolean;
   /** Distance units, imperial unless the visitor picked metric (docs/plans/units.md). Remembered. */
   units: Units;
+  /** The visitor stopped the scene's own motion from the Layers sheet (docs/plans/scene-controls.md). Remembered. */
+  motionOff: boolean;
 }
+
+// Read once, before the first render, and put on the root, so a remembered "off" never shows the
+// page-load reveal (base.css, scene.css). The system setting is src/scene/motion.ts's to follow.
+const motionOff = (() => { try { return localStorage.getItem("cosmoscope.motion") === "off"; } catch { return false; } })();
+if (motionOff && typeof document !== "undefined") document.documentElement.dataset.motion = "off";
 
 let state: State = {
   view: "sky",
@@ -31,6 +38,7 @@ let state: State = {
   layers: { spacecraft: false, lightDelay: false },
   sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
   units: (() => { try { return localStorage.getItem("cosmoscope.units") === "metric" ? "metric" : "imperial"; } catch { return "imperial"; } })(),
+  motionOff,
 };
 const listeners = new Set<() => void>();
 
@@ -46,6 +54,18 @@ export function subscribe(l: () => void) {
 export function setUnits(units: Units) {
   try { localStorage.setItem("cosmoscope.units", units); } catch { /* private mode: this visit only */ }
   setState({ units });
+}
+/**
+ * The Motion switch. data-motion stays on the root from the first choice on ("on" or "off"), so turning
+ * motion back on doesn't play the page-load reveal a second time.
+ */
+export function setMotionOff(off: boolean) {
+  try {
+    if (off) localStorage.setItem("cosmoscope.motion", "off");
+    else localStorage.removeItem("cosmoscope.motion");
+  } catch { /* private mode: this visit only */ }
+  document.documentElement.dataset.motion = off ? "off" : "on";
+  setState({ motionOff: off });
 }
 export function useStore<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => pick(state));

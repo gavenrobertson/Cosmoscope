@@ -54,6 +54,18 @@ a { color: inherit; }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-backing]::after { transition: opacity var(--dur-fast) var(--ease-out); }
-  .reveal { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 120ms + 300ms); }
-  @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+  /* The page-load reveal (DESIGN.md Motion): the scene first (scene.css: the Sun, then orbits and
+     planets), then the clock, rail and ruler (--i 1 to 3), --dur-fast apart. Held while the scene
+     loads its maps (data-scene, set by the scene). */
+  .reveal { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--dur-reveal) + (var(--i, 1) - 1) * var(--dur-fast)); }
+  [data-scene="loading"] .reveal { animation-play-state: paused; }
+  /* Visibility rides the keyframes: fill-mode both holds the from-frame while the scene loads and through each
+     delay, so held UI is out of the tab order and hit testing until it starts to fade in. Tab and clicks never
+     land on a control nobody can see (WCAG 2.4.7). Where the reveal doesn't run (the Motion switch, below) it
+     shows at once. */
+  @keyframes reveal { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
 }
+/* The Motion switch (src/state/store.ts) does what the system setting does: no reveal and no backing fade.
+   data-motion stays once the visitor has chosen, so turning motion back on doesn't replay the reveal. */
+:root[data-motion] .reveal { animation: none; }
+:root[data-motion="off"] [data-backing]::after { transition: none; }

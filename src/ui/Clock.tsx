@@ -11,7 +11,9 @@ export function Clock() {
   return (
     <section className={`clock reveal${isNow ? " is-now" : ""}`} style={{ ["--i" as string]: 1 }} aria-label="Time shown" data-obstacle data-backing>
       <p className="clock-date label-mono">{dateLine(t)}</p>
-      <p className="clock-time">{hms(t)}</p>
+      {/* A time, not a paragraph: text-spacing overrides (WCAG 1.4.12) add paragraph space after a <p>,
+          which at this size pushed the clock up over the masthead. */}
+      <time className="clock-time" dateTime={t.toISOString()}>{hms(t)}</time>
       {/* The abbreviated offset is for the eye; screen readers hear it in words (docs/copy.md). */}
       <p className="clock-state label-mono">
         {isNow ? "Now" : <><span aria-hidden="true">{offsetText(offset)} from now</span><span className="visually-hidden">{offsetWords(offset)}</span></>}

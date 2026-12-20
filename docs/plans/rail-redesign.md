@@ -100,10 +100,10 @@ Risks:
 
 ## Done when
 - [ ] Screenshots at 375 / 768 / 1440 plus 1024 × 600, 1280 × 720 and 844 × 390, with Mars (Go to surface), Mercury (longest name), Saturn and the Sun, reviewed and flaws fixed
-- [ ] At every size: the rail's bottom plus `--space-3` sits above the clock panel, the scale note, the view buttons (if built) and the ruler
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] The units switch, Details and Go to surface work by keyboard, with focus visible and targets at least 24 px
-- [ ] DESIGN.md Layout and Readouts lines updated to match
+- [x] At every size: the rail's bottom plus `--space-3` sits above the clock panel, the scale note, the view buttons (if built) and the ruler (measured 2026-12-20 with Mars, the tallest rail, at 1440 × 900, 1280 × 720, 1024 × 600, 768 × 1024, 844 × 390, 375 × 812, 375 × 667 and 320 × 568, and with the Sun on phones)
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye (1440 × 900, 375 × 812, 320 × 568)
+- [x] The units switch, Details and Go to surface work by keyboard, with focus visible and targets at least 24 px (all native buttons or links, in tab order; `:focus-visible` rings checked; targets 35, 29 and 29 px tall at 1440 × 900)
+- [x] DESIGN.md Layout and Readouts lines updated to match
 
 ## Status
 Approved 2026-12-20 ("continue making better, improve UI"), with the recommended answers:
@@ -111,3 +111,5 @@ Approved 2026-12-20 ("continue making better, improve UI"), with the recommended
 - `MI · KM` sits at the end of the `SELECTED` line.
 - Idea A (day ticks with data) is not built; it would need its own plan. Idea B (light time in the clock face) is parked until the Light Delay layer. Idea C (distance scale) is dropped.
 Re-measure on top of the audit fixes (commit b1cfe1a) before changing anything.
+
+**Built 2026-12-20.** Shipped: the headline sentence is in the Details sheet only, at every width; `MI · KM` ends the `SELECTED` line; Details shows at every width, first in the actions row from 768 px up (then Go to surface for Mars) and on the name's line on phones; each control is rendered once and placed by CSS grid. Short windows were reworked on top: from 768 px up the rail drops its photos under 800 px tall, the scale note hides under 660 px, and under 600 px the rail is a scroll box in a short form (no kicker, `MI · KM` on the name's line, 32 px name) ending `--space-3` under the readouts; on phones 560 px tall or less (and under 360 px wide, 640 px tall or less) the name's line reads name, `MI · KM`, `DETAILS`. Measured with Mars: the rail ends at 565 at 1440 × 900 and at 425 at 1280 × 720 and 1024 × 600, as planned; 844 × 390 is fixed by the scroll box (72 to 246, View buttons at 274). Not as planned: on phones Mars's rail still ends at 286 (band to 298), because Go to surface keeps its own row; every other body's ends at 249. Not built, as decided: ideas A, B and C. Open: the screenshot box above (Mercury and Saturn not re-shot by the docs pass).

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { getState, setState, useStore } from "../state/store";
 
@@ -35,8 +35,15 @@ export function Sheet({ title, kicker, children }: { title: string; kicker?: str
   );
 }
 
-const WIDE = "(min-width: 768px)";
-const subscribeWide = (cb: () => void) => { const m = matchMedia(WIDE); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+/** True while the media query matches; re-renders when it changes. */
+export function useMedia(query: string) {
+  const subscribe = useCallback((cb: () => void) => {
+    const m = matchMedia(query); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => matchMedia(query).matches);
+}
+
+export const WIDE = "(min-width: 768px)";
 
 /**
  * True while an open sheet covers the rail: from 768 px up the 360 px side sheet hides all of it.
@@ -44,6 +51,6 @@ const subscribeWide = (cb: () => void) => { const m = matchMedia(WIDE); m.addEve
  */
 export function useRailCovered() {
   const open = useStore((s) => s.sheet !== null);
-  const wide = useSyncExternalStore(subscribeWide, () => matchMedia(WIDE).matches);
+  const wide = useMedia(WIDE);
   return open && wide;
 }

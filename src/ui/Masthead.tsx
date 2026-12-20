@@ -13,10 +13,11 @@ export function Masthead({ source }: { source?: string }) {
       <a className="brand" href="/">Cosmoscope</a>
       <p className="source label-mono">
         {source && <span className={`live-dot${isNow ? " is-now" : ""}`} aria-hidden="true" />}
-        <span>{source && <span className="source-verb">Computed </span>}{hms(new Date())} UTC</span>
+        <span className="source-time">{source && <span className="source-verb">Computed </span>}{hms(new Date())} UTC</span>
         {source && <span className="source-name"> · {source}</span>}
-        {/* Off until asked: the visitor turns sound on (docs/plans/arrival-and-life.md). */}
-        <button type="button" className="sound-btn" aria-label="Sound" aria-pressed={sound} onClick={() => setSound(!sound)}>
+        {/* Off until asked: the visitor turns sound on (docs/plans/arrival-and-life.md). Its name is its words,
+            "Sound off" or "Sound on" ("Sound" on phones), so a speech user can say what they see (WCAG 2.5.3). */}
+        <button type="button" className="sound-btn" aria-pressed={sound} onClick={() => setSound(!sound)}>
           Sound<span className="sound-state"> {sound ? "on" : "off"}</span>
         </button>
         <button type="button" className="about-btn" onClick={() => setState({ sheet: "about" })}>About</button>

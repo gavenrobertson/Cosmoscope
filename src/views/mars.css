@@ -2,7 +2,8 @@
 .mars { --strip-h: 120px; }
 .mars-terrain { position: absolute; inset: var(--space-2); place-content: center; justify-items: center; text-align: center; }
 .mars-terrain .ph-note { max-width: 60ch; }
-.back-link { position: absolute; z-index: 2; top: var(--masthead-h); left: var(--inset); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* --space-3 under the masthead's band, not on its line. */
+.back-link { position: absolute; z-index: 2; top: calc(var(--masthead-h) + var(--space-3)); left: var(--inset); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .mars .rail { background: var(--bg); }
 .ph-photo { min-height: 200px; }
 .mars .clock { bottom: calc(var(--strip-h) + var(--space-4)); }
@@ -14,7 +15,7 @@
 
 @media (max-width: 767px) {
   .mars { --strip-h: 96px; }
-  .mars .rail { top: calc(var(--masthead-h) + var(--space-5)); }
+  .mars .rail { top: calc(var(--masthead-h) + var(--space-6)); } /* --space-3 or more under the back link */
   .ph-photo { min-height: 140px; }
 .ph-sol { width: auto; min-height: 120px; }
   .mars .clock { right: var(--inset); }
@@ -30,8 +31,15 @@
     max-height: calc(100svh - var(--masthead-h) - var(--strip-h) - 2 * var(--space-4)); overflow-y: auto;
   }
   .mars .clock { right: auto; }
-  /* The terrain label centres in what the rail leaves; its note goes, so the sol clock doesn't sit on it. */
+  /* The terrain label centres in what the rail leaves. */
   .mars-terrain { padding-right: calc(var(--mars-rail-w) + var(--inset)); }
-  .mars-terrain .ph-note { display: none; }
+  /* The 64 px strip leaves its placeholder 48 px: the label alone, or the note's descenders sat on its border. */
+  .ph-strip .ph-note { display: none; }
   .ph-sol { width: min(520px, 100vw - var(--mars-rail-w) - 3 * var(--inset)); }
+}
+/* From 768 px up, in windows over 560 px tall, the terrain label and note centre in the space above the sol
+   clock (its 160 px box, --space-4 over the strip), not in the whole height: at 1024 x 600 the clock's box sat
+   on the note. */
+@media (min-width: 768px) and (min-height: 561px) {
+  .mars-terrain { padding-bottom: calc(var(--strip-h) + 2 * var(--space-4) + 160px); }
 }

@@ -25,9 +25,11 @@ Remove the last places where the screen misleads or hides something: planets fra
 
 ## Done when
 - [ ] Screenshots at 375 / 768 / 1440, plus 1024 × 600 and 1280 × 720, of the overview, Earth selected and the Sun at its zoom limit, reviewed and flaws fixed
-- [ ] Every planet in the overview sits inside the free band, not under a panel
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] copy.md and DESIGN.md match what's on screen
+- [x] Every planet in the overview sits inside the free band, not under a panel (projected 2026-12-20: all nine inside at 1440 × 900, 1280 × 720, 1024 × 600, 768 × 1024 and 375 × 667; at 375 × 812 the overview fits Saturn's orbit, as the risk below allows, and Neptune sits outside the band)
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] copy.md and DESIGN.md match what's on screen
 
 ## Status
 Approved 2026-12-20 with the answers above.
+
+**Built 2026-12-20.** All seven shipped. (1) The overview fits Neptune's orbit inside the free band, `--space-4` clear, centred in it; where Mars's orbit would be under `--space-7` across (phones, short landscape) it fits Saturn's, and it's framed again on resize while nobody has moved it. (2) The scale note is the last paragraph of the Details sheet and of the live sky's About sheet on phones and in windows under 660 px tall. (3) The Sun's limit is computed from the band's shorter side, but comes out far larger than the 2.2 to 2.5 radii expected: 5.3 at 1440 × 900 to 7.4 at 768 × 1024, 11.6 at 844 × 390, and 7.7 to 16.6 on phones. Bloom and exposure ease to their close values at that limit. (4) The non-affiliation line is in the About sheet under the credits. (5) Earth: its measured distance from the Sun when selected, `EARTH · YOU ARE HERE` otherwise. (6) The reveal runs Sun, then orbits and planets, then the UI on motion tokens, held up to 4 s for the maps, and the Motion switch skips it. (7) The Sun's map is capped at 1k. Open: the screenshot box above (the Sun at its zoom limit and Earth selected at all five sizes).

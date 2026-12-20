@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { DAY } from "../lib/astro";
 import { MONTHS, offsetText, offsetWords } from "../lib/format";
-import { cssToken } from "../lib/oklch";
+import { cssToken, tokenNumber } from "../lib/oklch";
 import { displayTime, getState, setOffset, setState, subscribe, useStore } from "../state/store";
 
 /** The signature control: one tick per day. Drag to move time; NOW snaps back. */
@@ -28,6 +28,8 @@ export function NowRuler() {
       ctx.textBaseline = "top";
       // While scrubbed the opaque offset box covers the ruler's right end: labels stop at its edge.
       const right = w - 4 - (getState().offsetMs !== 0 ? box.offsetWidth : 0);
+      // The needle (2 px at the centre) and the clear space kept either side of it.
+      const mid = w / 2, clear = 1 + tokenNumber("--space-1", 4);
       for (let d = start; d <= start + half * 2 + 1; d++) {
         const x = Math.round(w / 2 + ((d * DAY - center) / DAY) * ppd());
         const date = new Date(d * DAY), first = date.getUTCDate() === 1, isToday = d === today;
@@ -39,8 +41,15 @@ export function NowRuler() {
         else if (getState().offsetMs !== 0) ctx.fillRect(Math.round(w / 2 + ((Date.now() - center) / DAY) * ppd()) - 1, h - len, 2, len);
         if (first) {
           const label = (date.getUTCMonth() === 0 ? `${MONTHS[0]} ${date.getUTCFullYear()}` : MONTHS[date.getUTCMonth()]).toUpperCase();
-          if (x + 4 + ctx.measureText(label).width > right) continue;
+          const lw = ctx.measureText(label).width;
+          if (x + 4 + lw > right) continue;
           ctx.fillStyle = ink;
+          // Never under the needle: a label that would cross it goes left of its tick if that's clear,
+          // else it's left out until the ruler moves on.
+          if (x + 4 < mid + clear && x + 4 + lw > mid - clear) {
+            if (x - 4 - lw >= 0 && x - 4 < mid - clear) { ctx.textAlign = "right"; ctx.fillText(label, x - 4, 6); ctx.textAlign = "left"; }
+            continue;
+          }
           ctx.fillText(label, x + 4, 6);
         }
       }

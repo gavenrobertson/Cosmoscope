@@ -23,7 +23,7 @@ elevate · seamless · unleash · supercharge · journey · empower · boost · 
 | Mars photos | NASA raw-image feed (Perseverance; sol 2068 on 2026-12-14) | Checked live 2026-12-14 |
 | Mission/planet photos | NASA Image and Video Library (public domain, credit "NASA" / "NASA/JPL-Caltech") | Checked live 2026-12-14 |
 | Not used | api.nasa.gov Mars Rover Photos API (archived by NASA) | api.nasa.gov banner |
-| Affiliation | Independent. **Not affiliated with or endorsed by NASA.** Must be said in the footer | NASA media guidelines |
+| Affiliation | Independent. **Not affiliated with or endorsed by NASA.** Must be said; it's in the About sheet, under the credits, at every width (the layout has no footer) | NASA media guidelines |
 | Address / phone / hours | n/a (web app) | |
 
 ## Page copy
@@ -41,9 +41,15 @@ elevate · seamless · unleash · supercharge · journey · empower · boost · 
 - Readout labels: `FROM EARTH` (`FROM SUN` for Earth) · `LIGHT TIME` · `CLOSING` / `RECEDING` from the sign of the range rate, or `STEADY` when it rounds to zero (Earth at perihelion and aphelion; Jupiter at opposition).
 - Units: imperial by default, metric on request. Switch: `MI · KM`, the chosen one underlined; screen readers hear it as the group "Distance units" with "Mi" and "Km" pressed or not.
 - Readout formats: distance as on the scene labels (`97.6 M MI`, `2.51 B MI`; metric `157.1 M KM`, `1.36 B KM`); light time `8 MIN 44 S` under an hour, `1 H 15 MIN` from an hour up, rounded down like elapsed time (`MIN`, never `M`, so it can't read as million); range rate in mi/s (km/s in metric) with two decimals under 1 (`0.11`) and one from there up, a space between every value and its unit. Screen readers hear the units in words ("million miles", "miles per second", "minutes"; "kilometres" in metric).
-- About, scale note: square-root distances, enlarged planets, and surface motion (Sun, clouds, bands) sped up so you can see it. Final wording when the About copy is written.
+- Scale note, as shown (bottom-right on the live sky from 768 px up; on phones and in windows under 660 px tall, the last paragraph of the Details sheet and of the live sky's About sheet, not the Mars surface view's): "Heliocentric, ecliptic plane. Distances on a square-root scale; planet sizes enlarged."
+- About, longer scale note (still a placeholder in the About sheet): square-root distances, enlarged planets, and surface motion (Sun, clouds, bands) sped up so you can see it, and stopped with Motion in the Layers sheet. Final wording when the About copy is written.
 - About, maps: Jupiter's and Saturn's band maps are mosaics, so their storms (the Great Red Spot among them) aren't placed at their real longitudes; the globes themselves turn on System III. Final wording when the About copy is written.
-- Sound switch: `SOUND OFF` / `SOUND ON` in the masthead (`SOUND`, underlined when on, on phones). Off until the visitor turns it on; remembered. Screen readers hear it as "Sound", pressed or not pressed.
+- Sound switch: `SOUND OFF` / `SOUND ON` in the masthead (`SOUND`, underlined when on, on phones). Off until the visitor turns it on; remembered. Screen readers hear its words, "Sound off" or "Sound on" ("Sound" on phones), and whether it's pressed.
+- Motion switch, first row of the Layers sheet: `MOTION ON` / `MOTION OFF`. On until the visitor turns it off; remembered. Screen readers hear its words, "Motion on" or "Motion off", and whether it's pressed. While the system asks for reduced motion it reads `MOTION OFF`, can't be used, and says "Your device asks for reduced motion." (body text, under the switch).
+- View buttons: a group heard as "View"; glyphs `←` `→` `↑` `↓` `+` `−` (the minus is U+2212), heard as "Turn left", "Turn right", "Tilt up", "Tilt down", "Zoom in", "Zoom out".
+- 3D view: heard as "Solar system at the time on the clock", role description "3D view", described by "Arrow keys turn the view. Plus and minus zoom. The Fly to list travels to a planet." Visible key hint, shown only with keyboard focus: `← → ↑ ↓ TURN · + − ZOOM` (written "← → ↑ ↓ Turn · + − Zoom", set uppercase).
+- Planet labels: the selected body, the Sun and Earth carry a value. Earth, when not selected: `You are here`, after a middle dot, no tick brackets, which are kept for measured values (on screen `EARTH · YOU ARE HERE`; a label with no room for its value shows the name alone). When Earth is selected, its label shows its measured distance from the Sun in the current units, like any selected body (`EARTH ┤ 91.5 M MI ├`).
+- Link names: `GO TO SURFACE →` and `← SOLAR SYSTEM`: the arrows are for the eye only; screen readers hear "Go to surface" and "Solar system".
 - No JavaScript (the `noscript` fallback): "A real-time 3D solar system explorer built on NASA/JPL open data. The planets' positions are computed in your browser, so it needs JavaScript turned on." Then the disclaimer line: "Not affiliated with or endorsed by NASA."
 - Form success:
 - Form error:

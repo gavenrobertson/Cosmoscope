@@ -22,6 +22,7 @@
   --ruler-h: 64px;
   --masthead-h: 64px;
   --rail-w:  280px;
+  --sheet-w: 360px;
   --inset:   var(--space-5);
 
   --radius-none: 0;

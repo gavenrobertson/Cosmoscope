@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { BODIES, DAY, scenePos, type BodyId } from "../lib/astro";
 import { tokenNumber } from "../lib/oklch";
 import { getState } from "../state/store";
+import { exposure } from "./exposure";
 import { LOOKS } from "./looks";
 import { motion } from "./motion";
 import { registry } from "./registry";
@@ -31,7 +33,10 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
   return dir;
 }
 
-interface Flight { t0: number; dur: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; fromY: number; toY: number }
+/** A view shift: how far the scene's centre moves, as fractions of the canvas (x left, y up). */
+interface Shift { x: number; y: number }
+
+interface Flight { t0: number; dur: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; from: Shift; to: Shift }
 
 /**
  * Horizontal scene shift, as a fraction of the canvas width: the `--scene-shift-x` token, but at
@@ -44,24 +49,136 @@ function shiftX(width: number) {
   return Math.max(token, (tokenNumber("--rail-w") + tokenNumber("--inset")) / (2 * width));
 }
 
+interface Rect { x0: number; x1: number; y0: number; y1: number }
+
+// The free band only changes with the layout, so it's measured once and again when the canvas changes
+// size or the canvas, rail, clock or masthead boxes do (a phone's rail grows with the selected body), not
+// every frame. Without ResizeObserver it's measured on every call.
+let measured: { w: number; h: number; rect: Rect | null } | null = null;
+const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { measured = null; });
+const watched = new Set<Element>();
+function watch(...els: (Element | null)[]) {
+  for (const el of els) if (el && watcher && !watched.has(el)) { watched.add(el); watcher.observe(el); }
+}
+/** Stops watching every box (the view unmounted: its panels are gone), so detached elements can be collected. */
+function unwatchAll() {
+  watcher?.disconnect();
+  watched.clear();
+  measured = null;
+}
+
 /**
- * The band a followed body is framed in: above the clock, and below the masthead from 768 px up
- * (the rail is beside the scene there) or below the rail on phones (it's a block under the masthead).
- * Its centre as a vertical view shift (a fraction of the canvas height, like `--scene-shift-y`) and
- * its height in pixels. The token, and the whole height, if the band can't be measured or is too short.
+ * The free band, in canvas pixels: above the clock, and from 768 px up below the masthead and left of
+ * the rail's panel (the rail is beside the scene there), or on phones below the rail (a block under the
+ * masthead). Null if it can't be measured or is under 120 px tall.
+ */
+function freeBand(width: number, height: number): Rect | null {
+  if (measured && measured.w === width && measured.h === height) return measured.rect;
+  const phone = width < 768;
+  const host = registry.canvasHost, clock = document.querySelector(".clock"), rail = document.querySelector(".rail");
+  const masthead = document.querySelector(".masthead"), top = phone ? rail : masthead;
+  // On phones the View buttons are a block beside the clock, or under 360 px wide a row above it.
+  const buttons = phone ? document.querySelector(".view-controls") : null;
+  watch(host, clock, rail, masthead, buttons);
+  if (!host || !top || !clock || !height) return null; // not cached: measured again once the panels exist
+  // Panels reach --space-3 past their boxes: on phones the rail's band and the clock's (live.css), and
+  // from 768 px up the rail's beside the scene (base.css backing).
+  const pad = tokenNumber("--space-3");
+  const h = host.getBoundingClientRect();
+  const y0 = top.getBoundingClientRect().bottom + (phone ? pad : 0) - h.top;
+  const y1 = Math.min(clock.getBoundingClientRect().top, buttons?.getBoundingClientRect().top ?? Infinity) - (phone ? pad : 0) - h.top;
+  const r = !phone && rail ? rail.getBoundingClientRect() : null;
+  const x1 = r && r.width ? r.left - pad - h.left : width;
+  // The scene's focus frame outlines the same band (scene.css), so the frame and the framing agree.
+  // Measured lengths, not tokens; written whether or not the band is tall enough to frame a body in.
+  const live = host.closest<HTMLElement>(".live");
+  if (live) {
+    live.style.setProperty("--free-top", `${Math.round(y0)}px`);
+    live.style.setProperty("--free-bottom", `${Math.round(height - y1)}px`);
+    live.style.setProperty("--free-right", `${Math.round(width - x1)}px`);
+    live.toggleAttribute("data-band-short", y1 - y0 < 120); // too short to frame a body in, or to ring (phones)
+    live.toggleAttribute("data-band-low", y1 - y0 < 180); // too short for the focus frame's key hint beside a body
+  }
+  const rect = y1 - y0 < 120 ? null : { x0: 0, x1, y0, y1 };
+  if (watcher) measured = { w: width, h: height, rect };
+  return rect;
+}
+
+/**
+ * The band a followed body is framed in, as a vertical view shift (a fraction of the canvas height,
+ * like `--scene-shift-y`) to its centre and its height in pixels. The token, and the whole height,
+ * if the band can't be measured or is too short.
  */
 function band(width: number, height: number) {
-  const token = { shift: tokenNumber("--scene-shift-y"), height };
-  const phone = width < 768;
-  const host = registry.canvasHost, clock = document.querySelector(".clock");
-  const top = document.querySelector(phone ? ".rail" : ".masthead");
-  if (!host || !top || !clock || !height) return token;
-  // On phones the rail's band and the clock's panel reach --space-3 past their boxes (live.css).
-  const pad = phone ? tokenNumber("--space-3") : 0;
-  const h = host.getBoundingClientRect();
-  const y0 = top.getBoundingClientRect().bottom + pad - h.top, y1 = clock.getBoundingClientRect().top - pad - h.top;
-  if (y1 - y0 < 120) return token;
-  return { shift: 0.5 - (y0 + y1) / 2 / height, height: y1 - y0 };
+  const b = freeBand(width, height);
+  if (!b) return { shift: tokenNumber("--scene-shift-y"), height };
+  return { shift: 0.5 - (b.y0 + b.y1) / 2 / height, height: b.y1 - b.y0 };
+}
+
+// The overview: seen from this direction, the system out to Neptune's orbit fits the free band.
+const HOME_DIR = new THREE.Vector3(0.35, 0.82, 0.95).normalize();
+const orbits = new Map<BodyId, THREE.Vector3[]>();
+/** Points around a body's orbit, from now (the orbits barely change over a visit). */
+function orbitOf(id: BodyId) {
+  let pts = orbits.get(id);
+  if (!pts) {
+    const period = BODIES.find((b) => b.id === id)!.period * DAY, t0 = Date.now();
+    pts = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(...scenePos(id, new Date(t0 + (i / 96) * period))));
+    orbits.set(id, pts);
+  }
+  return pts;
+}
+const fitCam = new THREE.PerspectiveCamera();
+const pv = new THREE.Vector3();
+/** Where the points land on a canvas with no view shift, seen from dir × dist looking at the Sun. */
+function screenBox(pts: THREE.Vector3[], dist: number, fov: number, width: number, height: number): Rect {
+  fitCam.fov = fov;
+  fitCam.aspect = width / height;
+  fitCam.updateProjectionMatrix();
+  fitCam.position.copy(HOME_DIR).multiplyScalar(dist);
+  fitCam.lookAt(0, 0, 0);
+  fitCam.updateMatrixWorld();
+  const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+  for (const p of pts) {
+    pv.copy(p).project(fitCam);
+    const x = (pv.x * 0.5 + 0.5) * width, y = (-pv.y * 0.5 + 0.5) * height;
+    box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x);
+    box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y);
+  }
+  return box;
+}
+/** The view shift that moves the centre of box to the centre of the band. */
+const centre = (box: Rect, b: Rect, width: number, height: number): Shift => ({
+  x: (box.x0 + box.x1 - b.x0 - b.x1) / 2 / width,
+  y: (box.y0 + box.y1 - b.y0 - b.y1) / 2 / height,
+});
+/**
+ * The overview's distance: Neptune's orbit fits the free band, --space-4 clear of its edges. Where
+ * that leaves Mars's orbit under --space-7 across (phones, short landscape windows), Mercury to Mars
+ * merge into one blob around the Sun, so it fits Saturn's orbit instead and Uranus and Neptune may
+ * sit outside the band. Null if the band can't be measured or is too short.
+ */
+function overviewFit(fov: number, width: number, height: number): { dist: number; reach: BodyId } | null {
+  const b = freeBand(width, height);
+  const m = tokenNumber("--space-4");
+  if (!b || b.x1 - b.x0 <= 2 * m) return null;
+  const fit = (reach: BodyId) => {
+    const pts = orbitOf(reach);
+    let lo = 1, hi = 1e4; // the box shrinks as the camera backs off: bisect for the closest fit
+    for (let i = 0; i < 40; i++) {
+      const mid = Math.sqrt(lo * hi), box = screenBox(pts, mid, fov, width, height);
+      if (box.x1 - box.x0 <= b.x1 - b.x0 - 2 * m && box.y1 - box.y0 <= b.y1 - b.y0 - 2 * m) hi = mid;
+      else lo = mid;
+    }
+    return { dist: hi, reach };
+  };
+  const all = fit("Neptune"), mars = screenBox(orbitOf("Mars"), all.dist, fov, width, height);
+  return mars.x1 - mars.x0 >= tokenNumber("--space-7") ? all : fit("Saturn");
+}
+/** The overview's view shift: its orbits, out to the one it was fitted to, centred in the free band. */
+function overviewShift(home: { dist: number; reach: BodyId }, fov: number, width: number, height: number): Shift | null {
+  const b = freeBand(width, height);
+  return b && centre(screenBox(orbitOf(home.reach), home.dist, fov, width, height), b, width, height);
 }
 
 /** Home framing, flights to the selected body, following it through time, and the view offset. */
@@ -77,56 +194,161 @@ export function CameraRig() {
   const following = useRef(false);
   const lastFlight = useRef(-1);
 
-  const shiftY = useRef(0);
+  const shift = useRef<Shift>({ x: 0, y: 0 });
+  // How the overview was framed (overviewFit), null if it fell back to the tokens.
+  const homeFit = useRef<{ dist: number; reach: BodyId } | null>(null);
+  // Where the overview put the camera, until a flight leaves it.
+  const homeAt = useRef<THREE.Vector3 | null>(null);
 
   useEffect(() => { registry.camera = camera; }, [camera]);
+  useEffect(() => unwatchAll, []);
+  useEffect(() => {
+    registry.controls = controls;
+    return () => { registry.controls = null; };
+  }, [controls]);
 
-  // Shift the scene's center into the space the overlays leave free: the overview by the tokens, a
-  // followed body into the band above the clock (it eases there during the flight).
-  const offset = (sy: number) => {
-    shiftY.current = sy;
-    const sx = shiftX(size.width);
-    if (sx || sy) camera.setViewOffset(size.width, size.height, sx * size.width, sy * size.height, size.width, size.height);
+  // Shift the scene's center into the space the overlays leave free: a followed body into the band
+  // above the clock (it eases there during the flight), the overview so its orbits are centred in it.
+  const offset = (s: Shift) => {
+    shift.current = s;
+    if (s.x || s.y) camera.setViewOffset(size.width, size.height, s.x * size.width, s.y * size.height, size.width, size.height);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
-  const restY = (follow: boolean) => (follow ? band(size.width, size.height).shift : tokenNumber("--scene-shift-y"));
+  const rest = (follow: boolean): Shift => {
+    if (follow) return { x: shiftX(size.width), y: band(size.width, size.height).shift };
+    const home = homeFit.current && overviewShift(homeFit.current, camera.fov, size.width, size.height);
+    return home ?? { x: shiftX(size.width), y: tokenNumber("--scene-shift-y") };
+  };
+  // What the overview derives from the free band, worked out again only when the band is measured
+  // again, the overview is framed again, or the canvas or fov changes.
+  const derived = useRef<{ band: typeof measured; fit: typeof homeFit.current; fov: number; w: number; h: number; sunNear: number; mid: Shift; wide: Shift } | null>(null);
+  const layout = () => {
+    const W = size.width, H = size.height, b = freeBand(W, H) ?? { x0: 0, x1: W, y0: 0, y1: H };
+    const d = derived.current;
+    if (d && measured && d.band === measured && d.fit === homeFit.current && d.fov === camera.fov && d.w === W && d.h === H) return d;
+    // The overview orbits the Sun: no closer than where its whole disk, centred in the free band (the
+    // whole canvas if there's no band), still fits the band's shorter side, --space-4 clear of its
+    // edges (the clock's panel reaches --space-3 into the band once the Sun's glow is behind it).
+    const room = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 - tokenNumber("--space-4")); // px
+    // A sphere of radius R at distance d shows a disk of tan(asin(R / d)) / tan(fov / 2) half-heights.
+    const t = (room / (H / 2)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    return (derived.current = {
+      band: measured, fit: homeFit.current, fov: camera.fov, w: W, h: H,
+      sunNear: Math.sqrt(1 + 1 / (t * t)),
+      mid: { x: 0.5 - (b.x0 + b.x1) / 2 / W, y: 0.5 - (b.y0 + b.y1) / 2 / H },
+      wide: rest(false),
+    });
+  };
   useEffect(() => {
     const f = flight.current;
-    const y = restY(f?.follow ?? following.current);
-    if (!f) { offset(y); return; }
+    // An overview nobody has moved is framed again for the new size.
+    if (!f && !following.current && homeAt.current && camera.position.distanceToSquared(homeAt.current) < 1e-6) { home(true); return; }
+    // A followed body nobody has zoomed (the camera still at the distance it was framed at) is framed again for
+    // the new size: narrowing a desktop window to a phone's otherwise left it under the rail and the clock.
+    // It eases there like a flight, from where it is, keeping the angle it's seen from. Zoomed in or out, it stays.
+    const id = getState().selected;
+    if (!f && following.current && controls && registry.bodies[id]) {
+      const now = camera.position.distanceTo(controls.target), d = followDist(id);
+      if (Math.abs(now - flyDist.current) < 0.01 * flyDist.current && Math.abs(d - now) > 0.01 * now) {
+        flyDist.current = d;
+        start(controls.target.clone(), camera.position.clone().sub(controls.target).setLength(d), true, false);
+        return;
+      }
+    }
+    const to = rest(f?.follow ?? following.current);
+    if (!f) { offset(to); return; }
     // Mid-flight: aim the rest of the ease at the new size's resting shift, from where it is now
-    // (fromY chosen so the next frame's lerp continues without a jump).
+    // (from chosen so the next frame's lerp continues without a jump).
     const e = 1 - Math.pow(1 - Math.min(1, (performance.now() - f.t0) / f.dur), 3);
-    f.toY = y;
-    f.fromY = e < 1 ? (shiftY.current - e * y) / (1 - e) : y;
-    offset(e < 1 ? shiftY.current : y);
+    const back = (now: number, end: number) => (e < 1 ? (now - e * end) / (1 - e) : end);
+    f.to = to;
+    f.from = { x: back(shift.current.x, to.x), y: back(shift.current.y, to.y) };
+    offset(e < 1 ? shift.current : to);
+    // ...and a flight to a body at the new size's distance, the same way.
+    if (f.follow && e < 1) {
+      const d = followDist(id);
+      if (Number.isFinite(d)) {
+        f.toP.sub(f.toT).setLength(d).add(f.toT);
+        f.fromP.copy(camera.position).addScaledVector(f.toP, -e).multiplyScalar(1 / (1 - e));
+        flyDist.current = d;
+      }
+    }
   }, [camera, size.width, size.height]);
+
+  /** How far from a followed body the camera frames it, for the canvas as it is now. */
+  function followDist(id: BodyId) {
+    const sel = registry.bodies[id];
+    if (!sel) return Infinity;
+    const aspect = size.width / size.height, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    // Portrait screens need more distance to fit the body across the width.
+    // Fit the disk to the width the rail leaves free, so it never sits under the rail.
+    const free = 1 - 2 * shiftX(size.width);
+    const fit = Math.min(1, aspect * 1.6 * free);
+    // The body's widest extent (a ringed body's rings) also stays within 80% of that free width.
+    const extent = sel.radius * (LOOKS[id].ring?.[1] ?? 1);
+    const across = extent / (0.8 * tan * aspect * free);
+    // ...and within 80% of the band's height, so it never sits under the clock or the masthead. The height is
+    // the focus frame's inside, less --space-1 (the frame sits --space-1 into a low band, and is 2 px wide), so
+    // with the scene focused the brackets clear the frame instead of touching it (844 x 390).
+    const frame = 2 * (2 * tokenNumber("--space-1") + 2);
+    const tall = extent / (0.8 * tan * (Math.max(1, band(size.width, size.height).height - frame) / size.height));
+    return Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
+  }
 
   function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean) {
     if (!controls) return;
     following.current = follow;
     lastSun.current = null;
+    homeAt.current = null;
     const toP = toT.clone().add(away);
-    const toY = restY(follow);
+    const to = rest(follow);
     if (instant || motion.reduced) {
       controls.target.copy(toT);
       camera.position.copy(toP);
-      offset(toY);
+      offset(to);
       flight.current = null;
       return;
     }
-    flight.current = { t0: performance.now(), dur: tokenNumber("--dur-flight", 1400), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, fromY: shiftY.current, toY };
+    flight.current = { t0: performance.now(), dur: tokenNumber("--dur-flight", 1400), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, from: { ...shift.current }, to };
   }
 
+  /** Ends the flight now, where it was going (a view step mid-flight, or motion switched off). */
+  function land() {
+    const f = flight.current;
+    if (!f || !controls) return;
+    const sel = registry.bodies[getState().selected];
+    controls.target.copy(f.follow && sel ? sel.group.position : f.toT);
+    camera.position.copy(f.toP);
+    offset(f.to);
+    flight.current = null;
+    camera.lookAt(controls.target);
+  }
+  useEffect(() => {
+    registry.endFlight = land;
+    return () => { registry.endFlight = () => {}; };
+  });
+
+  /** The overview: the whole system in the free band; the --scene-frame token if the band is too short. */
   function home(instant: boolean) {
-    const R = tokenNumber("--scene-frame", 25);
-    const dist = (R / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1.25))) * 1.05;
-    start(new THREE.Vector3(), new THREE.Vector3(0.35, 0.82, 0.95).normalize().multiplyScalar(dist), false, instant);
+    const fit = overviewFit(camera.fov, size.width, size.height);
+    let dist = fit?.dist;
+    if (!dist) {
+      const R = tokenNumber("--scene-frame", 25);
+      dist = (R / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1.25))) * 1.05;
+    }
+    homeFit.current = fit;
+    if (controls) controls.maxDistance = Math.max(600, dist * 1.5);
+    start(new THREE.Vector3(), HOME_DIR.clone().multiplyScalar(dist), false, instant);
+    homeAt.current = HOME_DIR.clone().multiplyScalar(dist);
   }
 
   useFrame(() => {
     if (!controls) return;
+    // Under reduced motion a view step lands at once, and a flight that was under way becomes a cut.
+    controls.enableDamping = !motion.reduced;
+    if (motion.reduced) land();
+    freeBand(size.width, size.height); // keeps the focus frame's edges current (cached between layout changes)
     const s = getState();
     const sel = registry.bodies[s.selected];
     // Wait until the body is on its orbit: the arrival direction depends on where the Sun is from it.
@@ -142,16 +364,7 @@ export function CameraRig() {
       if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
       else {
         const dir = arrival(sel.group.position, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null);
-        // Portrait screens need more distance to fit the body across the width.
-        // Fit the disk to the width the rail leaves free, so it never sits under the rail.
-        const free = 1 - 2 * shiftX(size.width);
-        const fit = Math.min(1, camera.aspect * 1.6 * free);
-        // The body's widest extent (a ringed body's rings) also stays within 80% of that free width.
-        const extent = sel.radius * (LOOKS[s.selected].ring?.[1] ?? 1);
-        const across = extent / (0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * free);
-        // ...and within 80% of the band's height, so it never sits under the clock or the masthead.
-        const tall = extent / (0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (band(size.width, size.height).height / size.height));
-        const dist = Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
+        const dist = followDist(s.selected);
         flyDist.current = dist;
         start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
       }
@@ -161,9 +374,17 @@ export function CameraRig() {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
     } else {
-      // The overview orbits the Sun: no closer than 1.5 radii, where its close-up exposure is set.
-      const sun = registry.bodies.Sun;
-      controls.minDistance = sun ? sun.radius * 1.5 : 1.2;
+      const sun = registry.bodies.Sun, l = layout();
+      exposure.sunNear = l.sunNear;
+      controls.minDistance = sun ? sun.radius * exposure.sunNear : 1.2;
+      // Closing in, the Sun eases from where the overview puts it (its orbits centred in the band) to
+      // the band's centre, where that limit is measured.
+      if (sun && !flight.current && homeFit.current) {
+        const k = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), controls.minDistance, homeFit.current.dist * 0.5);
+        const { mid, wide } = l;
+        const to = { x: THREE.MathUtils.lerp(mid.x, wide.x, k), y: THREE.MathUtils.lerp(mid.y, wide.y, k) };
+        if (Math.abs(to.x - shift.current.x) + Math.abs(to.y - shift.current.y) > 1e-5) offset(to);
+      }
     }
 
     const f = flight.current;
@@ -173,7 +394,7 @@ export function CameraRig() {
       const e = 1 - Math.pow(1 - k, 3);
       controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, e);
       camera.position.lerpVectors(f.fromP, f.toP, e);
-      if (f.fromY !== f.toY) offset(THREE.MathUtils.lerp(f.fromY, f.toY, e));
+      if (f.from.x !== f.to.x || f.from.y !== f.to.y) offset({ x: THREE.MathUtils.lerp(f.from.x, f.to.x, e), y: THREE.MathUtils.lerp(f.from.y, f.to.y, e) });
       if (k >= 1) flight.current = null;
     } else if (following.current && sel) {
       moved = true;

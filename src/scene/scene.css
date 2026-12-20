@@ -1,8 +1,66 @@
-.scene { position: absolute; inset: 0; touch-action: none; background: var(--bg); }
+/* After the rail in the DOM (one tab stop after the Fly to list), so it's put back under everything. The focus
+   frame has no z-index: it paints after the scene, over the canvas, and under the labels (1), so its lines never
+   run through a name. Its key hint is 1, after the labels: its panel covers a selection bracket, not the reverse.
+   The overlays are 1 to 3. */
+.scene { position: absolute; z-index: 0; inset: 0; touch-action: none; background: var(--bg); }
 .scene canvas { display: block; }
+/* The canvas edge is under the masthead, rail and ruler, so the ring outlines the free band instead (below). */
+.scene:focus-visible { outline: none; }
+
+/* The scene's focus ring: the free band the UI leaves open, where a selected body is framed (CameraRig
+   writes --free-* to .live from the same measurement). From 768 px up, from --space-3 below the masthead
+   to --space-3 above the ruler, and --space-3 in from the left edge and from the rail's panel. Only for
+   keyboard focus: a click or a tap never shows it. */
+.scene-focus {
+  display: none; position: absolute; pointer-events: none; /* no z-index: after the scene, under the labels */
+  inset: calc(var(--masthead-h) + var(--space-3)) calc(var(--free-right, 0px) + var(--space-3)) calc(var(--ruler-h) + var(--space-3)) var(--space-3);
+  border: 2px solid var(--ink);
+}
+.scene:focus-visible ~ .scene-focus { display: block; }
+/* The keys, inside the frame's top-left corner, on a panel like a backed label's. */
+.scene-keys {
+  position: absolute; z-index: 1; top: var(--space-3); left: var(--space-3); white-space: nowrap;
+  padding: var(--space-1) var(--space-2); background: var(--bg-raised); border: 1px solid var(--line);
+}
+/* The arrows in Barlow at the hint's size: the mono face's fallback drew ← → at half the size of ↑ ↓. */
+.scene-keys-arrows { font-family: var(--font-body); }
+/* On phones the band runs between the rail's band and the clock's panel, --space-1 inside each (the ruler's
+   own ring inset): the band is the one CameraRig frames the selected body in, so its brackets stay inside. */
+@media (max-width: 767px) {
+  .scene-focus { inset: calc(var(--free-top, var(--masthead-h)) + var(--space-1)) var(--space-1) calc(var(--free-bottom, var(--ruler-h)) + var(--space-1)); }
+}
+/* Where the band is under 180 px tall the hint would sit on the framed body (375 x 667, 844 x 390): it hides,
+   and the description still says the keys. From 768 px up the frame then also comes out to --space-1 inside the
+   band, as on phones, so the body's brackets stay inside it. */
+.live[data-band-low] .scene-keys { display: none; }
+@media (min-width: 768px) {
+  .live[data-band-low] .scene-focus { inset: calc(var(--masthead-h) + var(--space-1)) calc(var(--free-right, 0px) + var(--space-1)) calc(var(--ruler-h) + var(--space-1)) var(--space-1); }
+}
+/* From 768 px up a side sheet reaches further left than the rail's panel: while one is open the frame ends
+   --space-3 left of it (--space-1 in a low band), so no side of the ring runs under the sheet. */
+@media (min-width: 768px) {
+  .live:has(> .sheet) .scene-focus { right: calc(max(var(--free-right, 0px), var(--sheet-w)) + var(--space-3)); }
+  .live[data-band-low]:has(> .sheet) .scene-focus { right: calc(max(var(--free-right, 0px), var(--sheet-w)) + var(--space-1)); }
+}
+/* Where the phone's band is too short to ring (under 120 px: 320 x 568, phone landscape), the ring outlines the
+   whole scene between the rail's band and the ruler, --space-1 inside it like the ruler's own ring; the clock
+   and the View buttons sit inside it, and the hint, which would sit on the clock, hides. --free-top is the band's
+   top, --space-3 below the rail's panel in portrait, and below the rail's box (its own panel) in landscape. */
+@media (max-width: 767px) {
+  .live[data-band-short] .scene-focus { inset: calc(var(--free-top, var(--masthead-h)) + var(--space-1)) var(--space-1) calc(var(--ruler-h) + var(--space-1)); }
+  .live[data-band-short] .scene-keys { display: none; }
+}
+@media (max-width: 767px) and (max-height: 560px), (max-width: 359px) and (max-height: 640px) {
+  .live[data-band-short] .scene-focus { top: calc(var(--free-top, var(--masthead-h)) - var(--space-3) + var(--space-1)); }
+}
+/* Under 360 px wide the View buttons' row fills the little band there is (live.css): the hint would sit under
+   it. The row shows the same glyphs beside the frame, and the description still says the keys. */
+@media (max-width: 359px) {
+  .scene-keys { display: none; }
+}
 
 /* Planet labels: tracked uppercase, tick brackets around the value, a leader line. */
-.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; }
 .label {
   position: absolute; top: 0; left: 0; white-space: nowrap; visibility: hidden;
   display: flex; gap: var(--space-2);
@@ -23,6 +81,9 @@
 .label-val:empty { display: none; }
 .label-val::before { content: "┤ "; }
 .label-val::after { content: " ├"; }
+/* Tick brackets are for measured values; a plain phrase ("You are here") takes the UI's middle dot. */
+.label-val.is-plain::before { content: "· "; }
+.label-val.is-plain::after { content: none; }
 
 /* Selection: corner brackets in --ink (amber is reserved for now). */
 .mark { position: absolute; top: 0; left: 0; pointer-events: none; visibility: hidden; }
@@ -32,6 +93,13 @@
 .mark .bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
 .mark .br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
 
+/* The page-load reveal: the canvas fades in with the Sun (the planets and orbits follow from half way,
+   Body.tsx), the labels with the planets. Held while the scene loads its maps (base.css). */
 @media (prefers-reduced-motion: no-preference) {
   .scene canvas { animation: reveal var(--dur-reveal) var(--ease-out) both; }
+  .labels { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--dur-reveal) / 2); }
+  [data-scene="loading"] .scene canvas, [data-scene="loading"] .labels { animation-play-state: paused; }
 }
+/* Motion switched off on the page (data-motion, set from the remembered choice before the first render):
+   no reveal, as under the system setting. Kept once motion is back on, so the reveal never plays twice. */
+:root[data-motion] .scene canvas, :root[data-motion] .labels { animation: none; }
