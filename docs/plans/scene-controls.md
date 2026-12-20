@@ -94,4 +94,11 @@ Everyone can do the one action, "Fly the live solar system", the whole way: fly 
 - [ ] Fresh code review and render review
 
 ## Status
-Waiting for the owner's approval. No code until then.
+Approved 2026-12-20 ("continue making better, improve UI"), with the recommended answers:
+- `role="application"` on the scene host.
+- Six buttons (turn, tilt, zoom), shown on every device.
+- The scale note moves up to sit above the button row (it stays bottom-right, as DESIGN.md places it).
+- Layers keeps its name for now; renaming it is a copy question for the owner.
+- No hold-to-repeat in v0.
+- The system's reduced-motion setting wins over the page switch.
+Build after the rail diet in `rail-redesign.md`, so the button row is placed against the shorter rail.

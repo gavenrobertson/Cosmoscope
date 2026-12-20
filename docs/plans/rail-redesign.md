@@ -106,4 +106,8 @@ Risks:
 - [ ] DESIGN.md Layout and Readouts lines updated to match
 
 ## Status
-Waiting for the owner's approval. No code until then.
+Approved 2026-12-20 ("continue making better, improve UI"), with the recommended answers:
+- The headline sentence lives in the Details sheet only.
+- `MI · KM` sits at the end of the `SELECTED` line.
+- Idea A (day ticks with data) is not built; it would need its own plan. Idea B (light time in the clock face) is parked until the Light Delay layer. Idea C (distance scale) is dropped.
+Re-measure on top of the audit fixes (commit b1cfe1a) before changing anything.
