@@ -9,7 +9,7 @@ export function Masthead({ source }: { source?: string }) {
   const sound = useStore((s) => s.sound);
   const isNow = useStore((s) => s.offsetMs === 0); // the dot is amber only while the scene shows now
   return (
-    <header className="masthead" data-backing data-obstacle>
+    <header className={`masthead${source ? " reveal" : ""}`} data-backing data-obstacle>
       <a className="brand" href="/">Cosmoscope</a>
       <p className="source label-mono">
         {source && <span className={`live-dot${isNow ? " is-now" : ""}`} aria-hidden="true" />}

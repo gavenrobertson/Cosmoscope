@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 import { DAY } from "../lib/astro";
 import { MONTHS, offsetText, offsetWords } from "../lib/format";
 import { cssToken, tokenNumber } from "../lib/oklch";
+import { glideTo, stopGlide } from "../state/glide";
 import { displayTime, getState, setOffset, setState, subscribe, useStore } from "../state/store";
+
+const RULER_KEYS = new Set(["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "PageUp", "PageDown", "Home"]);
 
 /** The signature control: one tick per day. Drag to move time; NOW snaps back. */
 export function NowRuler() {
@@ -64,12 +67,13 @@ export function NowRuler() {
 
     // One pointer drives the ruler; a second finger or a right click is ignored. A tap (under 6 px of
     // travel) moves the needle to the tapped day, so time can move without dragging (WCAG 2.5.7).
-    let drag: { id: number; x: number; start: number; far: boolean } | null = null;
+    let drag: { id: number; x: number; start: number; far: boolean; cut: boolean } | null = null;
     // Within one pixel of now counts as now, so a drag back to the start doesn't leave "−0 d 00 h".
     const snapped = (ms: number) => (Math.abs(ms) < DAY / ppd() ? 0 : ms);
     const down = (e: PointerEvent) => {
       if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
-      drag = { id: e.pointerId, x: e.clientX, start: getState().offsetMs, far: false };
+      const cut = stopGlide() !== null; // the hand takes over
+      drag = { id: e.pointerId, x: e.clientX, start: getState().offsetMs, far: false, cut };
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
@@ -83,7 +87,9 @@ export function NowRuler() {
         // Whole days from where the press started: a tap on a tick lands on that day, and a tap
         // within half a tick of the needle changes nothing.
         const r = el.getBoundingClientRect();
-        setOffset(snapped(drag.start + Math.round((e.clientX - r.left - r.width / 2) / ppd()) * DAY));
+        const days = (e.clientX - r.left - r.width / 2) / ppd();
+        // Caught mid-glide, the time is part way through a day nobody chose: land on whole days from now.
+        glideTo(snapped(drag.cut ? Math.round(drag.start / DAY + days) * DAY : drag.start + Math.round(days) * DAY));
       }
       drag = null;
     };
@@ -99,14 +105,15 @@ export function NowRuler() {
   }, []);
 
   function onKey(e: React.KeyboardEvent) {
-    const o = getState().offsetMs, step = e.shiftKey ? 30 : 1;
+    if (!RULER_KEYS.has(e.key)) return;
+    e.preventDefault();
+    // Mid-glide, a key counts from where the time was going.
+    const o = stopGlide() ?? getState().offsetMs, step = e.shiftKey ? 30 : 1;
     // Home is now, not the minimum, so there's no End: the +100-year limit isn't a place anyone wants to jump to.
     const map: Record<string, number> = {
       ArrowRight: o + step * DAY, ArrowUp: o + step * DAY, ArrowLeft: o - step * DAY, ArrowDown: o - step * DAY,
       PageUp: o + 365 * DAY, PageDown: o - 365 * DAY, Home: 0,
     };
-    if (!(e.key in map)) return;
-    e.preventDefault();
     setOffset(map[e.key]);
   }
 
@@ -131,7 +138,7 @@ export function NowRuler() {
       <p className="visually-hidden" id="ruler-keys">Arrow keys move one day, with Shift 30 days. Page Up and Page Down move a year. Home returns to now.</p>
       <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true">{isNow ? "" : offsetText(offset)}</p>
       <button type="button" className="ruler-btn" aria-expanded={layersOpen} onClick={() => setState({ sheet: "layers" })}>Layers</button>
-      <button type="button" className="ruler-btn now-btn" onClick={() => setOffset(0)}>Now</button>
+      <button type="button" className="ruler-btn now-btn" onClick={() => glideTo(0)}>Now</button>
     </section>
   );
 }

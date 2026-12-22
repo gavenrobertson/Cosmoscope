@@ -96,9 +96,9 @@
 /* The page-load reveal: the canvas fades in with the Sun (the planets and orbits follow from half way,
    Body.tsx), the labels with the planets. Held while the scene loads its maps (base.css). */
 @media (prefers-reduced-motion: no-preference) {
-  .scene canvas { animation: reveal var(--dur-reveal) var(--ease-out) both; }
-  .labels { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--dur-reveal) / 2); }
-  [data-scene="loading"] .scene canvas, [data-scene="loading"] .labels { animation-play-state: paused; }
+  .scene canvas { animation: reveal var(--dur-reveal) var(--ease) both; }
+  .labels { animation: reveal var(--dur-reveal) var(--ease) both; animation-delay: calc(var(--dur-reveal) / 2); }
+  [data-scene="loading"] .scene canvas, :is([data-scene="loading"], [data-scene="arriving"]) .labels { animation-play-state: paused; }
 }
 /* Motion switched off on the page (data-motion, set from the remembered choice before the first render):
    no reveal, as under the system setting. Kept once motion is back on, so the reveal never plays twice. */

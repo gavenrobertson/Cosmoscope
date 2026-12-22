@@ -1,0 +1,65 @@
+/* The loading screen (docs/DESIGN.md Motion): a dial of the year round the clock. */
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --open { syntax: "<number>"; inherits: false; initial-value: 1; }
+
+.loader { position: fixed; z-index: 10; inset: 0; overflow: hidden; display: grid; place-items: center; }
+.loader.is-away { pointer-events: none; }
+.loader > * { grid-area: 1 / 1; position: relative; } /* over the backdrop, which is positioned */
+.loader > .loader-sky { position: absolute; inset: 0; background: var(--bg); }
+
+.loader-failed { place-content: center; justify-items: center; gap: var(--space-4); }
+.loader-failed > * { grid-area: auto; max-width: 30em; margin-inline: var(--inset); text-align: center; }
+.loader-failed button { padding: var(--space-3); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+.dial { position: relative; width: var(--dial); aspect-ratio: 1; }
+.dial > * { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dial path { fill: none; stroke: var(--ink-faint); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+/* The dial opens from today both ways round. The lit ticks fill clockwise with the files that are in. */
+.dial-ticks:not(.dial-lit) { stroke: var(--line); }
+.dial-year, .dial-seconds {
+  mask-image: conic-gradient(from calc(var(--open) * -180deg), var(--ink) calc(var(--open) * 360deg), transparent 0);
+}
+.dial .dial-lit { stroke: var(--ink); }
+.dial .dial-lit { mask-image: conic-gradient(var(--ink) calc(var(--p) * 360deg), transparent 0); mask-clip: no-clip; }
+.dial .dial-today { stroke: var(--accent); stroke-width: 2px; }
+.dial .dial-seconds .is-past { stroke: var(--accent); }
+.dial-months span { position: absolute; transform: translate(-50%, -50%); }
+
+/* Between the seconds ring and the clock, on the dial's vertical axis. */
+.loader-brand {
+  transform: translateY(calc(var(--clock-size) * -0.5 - var(--space-6)));
+}
+.loader-clock.clock-time { margin: 0; color: var(--accent); }
+.loader-status { transform: translateY(calc(var(--clock-size) * 0.5 + var(--space-6))); }
+.loader-pct { display: inline-block; min-width: 5ch; color: var(--ink); text-align: right; }
+
+:root[data-loader] :is(.clock .clock-time, .masthead .brand) { opacity: 0; }
+
+/* Small dials: the month names would sit on the seconds ring, and so would the loading line. */
+@media (max-width: 767px), (max-height: 699px) { .dial-months { display: none; } }
+@media (max-width: 359px), (max-height: 560px) { .loader-what { display: none; } }
+@media (max-width: 767px), (max-height: 560px) {
+  .loader-brand { transform: translateY(calc(var(--clock-size) * -0.5 - var(--space-4))); }
+  .loader-status { transform: translateY(calc(var(--clock-size) * 0.5 + var(--space-4))); }
+}
+
+/* Motion off: the dial stands open and fills in steps, then it's gone. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) {
+    .dial { animation: dial-in var(--dur-glide) var(--ease) both; }
+    .dial-year, .dial-seconds { animation: dial-open var(--dur-glide) var(--ease) both; }
+    .dial-lit { transition: --p var(--dur-reveal) var(--ease); }
+    .dial-months, .loader-brand, .loader-status, .loader-clock { animation: loader-in var(--dur-reveal) var(--ease) both; }
+    /* Through the dial: the inner ring is nearer, so it passes first. */
+    .loader-sky { transition: opacity var(--dur-glide) var(--ease); }
+    .dial > * { transition: scale var(--dur-glide) var(--ease), opacity var(--dur-glide) var(--ease); }
+    .loader-status { transition: opacity var(--dur-panel) var(--ease); }
+    .is-away .dial > * { scale: 3.5; opacity: 0; }
+    .is-away .dial > .dial-seconds { scale: 6; }
+  }
+  @keyframes dial-in { from { scale: 0.86; } }
+  @keyframes dial-open { from { --open: 0; } }
+  @keyframes loader-in { from { opacity: 0; } }
+}
+.is-away .loader-sky { opacity: 0; }
+.is-away .loader-status { opacity: 0; animation: none; }

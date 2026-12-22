@@ -5,7 +5,7 @@ import { Clock } from "../ui/Clock";
 import { NowRuler } from "../ui/NowRuler";
 import { BodyRail } from "../ui/BodyRail";
 import { Headline } from "../ui/Headline";
-import { Sheet } from "../ui/Sheet";
+import { Sheet, useSheet } from "../ui/Sheet";
 import { Placeholder } from "../ui/Placeholder";
 import { ViewControls } from "../ui/ViewControls";
 import { MotionSwitch } from "../ui/MotionSwitch";
@@ -17,7 +17,7 @@ const SCALE_NOTE = "Heliocentric, ecliptic plane. Distances on a square-root sca
 
 /** Home: the live solar system, the clock, the Now Ruler and the selected body. */
 export function LiveSky() {
-  const sheet = useStore((s) => s.sheet);
+  const sheet = useSheet();
   return (
     <>
     {/* Before <main>, so it's the page's banner landmark; placed over the view like the rest (live.css). */}
@@ -31,7 +31,7 @@ export function LiveSky() {
       <Scene />
       <ViewControls />
       <Clock />
-      <p className="scale-note label-mono" data-backing>{SCALE_NOTE}</p>
+      <p className="scale-note label-mono reveal" style={{ ["--i" as string]: 3 }} data-backing>{SCALE_NOTE}</p>
       <NowRuler />
       {sheet === "layers" && (
         <Sheet title="Layers">

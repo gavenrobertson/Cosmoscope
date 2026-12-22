@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { BODIES, DAY, scenePos } from "../lib/astro";
 import { tokenColor } from "../lib/oklch";
 import { displayTime } from "../state/store";
+import { inbound } from "../state/arrival";
 import { reveal } from "./exposure";
 import { motion } from "./motion";
 import { registry } from "./registry";
@@ -40,6 +41,7 @@ export function Orbits() {
 
   const lastDay = useRef<number | null>(null);
   const lastDrawn = useRef(0);
+  const whole = useRef(false);
   // Their opacities before the reveal's share (exposure.ts): the orbits fade in with the planets.
   const fade = useRef({ orbit: 0.55, tick: 0.9 }).current;
   useFrame(({ camera }) => {
@@ -76,15 +78,23 @@ export function Orbits() {
     let closeUp = false;
     for (const { def, orbit, ticks } of items) {
       const h = registry.bodies[def.id];
-      const near = !!h && camera.position.distanceTo(h.group.position) < def.radius * 30;
+      const near = !!h && inbound.k >= 1 && camera.position.distanceTo(h.group.position) < def.radius * 30;
       orbit.visible = ticks.visible = !near;
       closeUp ||= near;
+    }
+    // On the flight in, each planet draws its own orbit, from where it is and the way it goes, Mercury first.
+    if (inbound.k < 1 || !whole.current) {
+      items.forEach(({ orbit }, i) => {
+        const k = THREE.MathUtils.smootherstep(inbound.k, 0.22 + i * 0.045, 0.62 + i * 0.045);
+        orbit.geometry.setDrawRange(0, Math.ceil(k * 241));
+      });
+      whole.current = inbound.k >= 1;
     }
     const k = motion.reduced ? 1 : 0.08;
     fade.orbit += ((closeUp ? 0.12 : 0.55) - fade.orbit) * k;
     fade.tick += ((closeUp ? 0.2 : 0.9) - fade.tick) * k;
     orbitMat.opacity = fade.orbit * reveal.k.value;
-    tickMat.opacity = fade.tick * reveal.k.value;
+    tickMat.opacity = fade.tick * reveal.k.value * THREE.MathUtils.smoothstep(inbound.k, 0.7, 1);
   });
   return <primitive object={group} />;
 }

@@ -3,9 +3,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BODIES, DAY, scenePos, type BodyId } from "../lib/astro";
+import { cssMs } from "../lib/duration";
 import { tokenNumber } from "../lib/oklch";
+import { arrival as wayIn, inbound, settle } from "../state/arrival";
 import { getState } from "../state/store";
 import { exposure } from "./exposure";
+import { divePath, drift, easeInOut, turnPath, zoomPath } from "./flight";
 import { LOOKS } from "./looks";
 import { motion } from "./motion";
 import { registry } from "./registry";
@@ -36,7 +39,27 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
 /** A view shift: how far the scene's centre moves, as fractions of the canvas (x left, y up). */
 interface Shift { x: number; y: number }
 
-interface Flight { t0: number; dur: number; fromT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3; follow: boolean; toT: THREE.Vector3; from: Shift; to: Shift }
+interface Flight {
+  /** Time done, 0 to 1. It counts frames' time, a tenth of a second each at most, so a stall never skips ahead. */
+  k: number; last: number; dur: number;
+  /** How fast it runs: 1, or easing up to HURRY once the visitor taps through the flight in. */
+  rate: number; hurry: boolean;
+  /** The flight in, and where on it this flight starts (0, or further on after a resize). */
+  inbound: boolean; k0: number; dive: ((k: number) => number) | null;
+  fromT: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3; follow: boolean;
+  zoom: ReturnType<typeof zoomPath>; turn: ReturnType<typeof turnPath>;
+  from: Shift; to: Shift;
+}
+const HURRY = 7;
+/**
+ * The flight in: this far out to begin with, almost level with the orbits, and a turn before the overview's
+ * angle that puts the centre of the Milky Way (ecliptic longitude 267°) in view beside the Sun, where it is.
+ */
+const DEEP = 1000, DEEP_TURN = -150 * THREE.MathUtils.DEG2RAD, DEEP_TILT = 5 * THREE.MathUtils.DEG2RAD;
+/** How close it dives to the Sun, as a share of the overview's distance: inside Jupiter's orbit, above the planets. */
+const DIVE_TO = 0.14;
+/** The UI comes in this far along it. */
+const UI_AT = 0.8;
 
 /**
  * Horizontal scene shift, as a fraction of the canvas width: the `--scene-shift-x` token, but at
@@ -256,24 +279,16 @@ export function CameraRig() {
         return;
       }
     }
-    const to = rest(f?.follow ?? following.current);
-    if (!f) { offset(to); return; }
-    // Mid-flight: aim the rest of the ease at the new size's resting shift, from where it is now
-    // (from chosen so the next frame's lerp continues without a jump).
-    const e = 1 - Math.pow(1 - Math.min(1, (performance.now() - f.t0) / f.dur), 3);
-    const back = (now: number, end: number) => (e < 1 ? (now - e * end) / (1 - e) : end);
-    f.to = to;
-    f.from = { x: back(shift.current.x, to.x), y: back(shift.current.y, to.y) };
-    offset(e < 1 ? shift.current : to);
-    // ...and a flight to a body at the new size's distance, the same way.
-    if (f.follow && e < 1) {
+    if (!f) { offset(rest(following.current)); return; }
+    // Mid-flight: a new flight from here, to where the new size puts it, in the time that was left.
+    const left = Math.max(cssMs("--dur-reveal"), f.dur * (1 - f.k));
+    if (f.follow) {
       const d = followDist(id);
-      if (Number.isFinite(d)) {
-        f.toP.sub(f.toT).setLength(d).add(f.toT);
-        f.fromP.copy(camera.position).addScaledVector(f.toP, -e).multiplyScalar(1 / (1 - e));
-        flyDist.current = d;
-      }
-    }
+      if (!Number.isFinite(d)) return;
+      flyDist.current = d;
+      start(f.toT, f.toP.clone().sub(f.toT).setLength(d), true, false, left);
+    } else home(false, left);
+    if (f.inbound && flight.current) Object.assign(flight.current, { inbound: true, k0: inbound.k, hurry: f.hurry });
   }, [camera, size.width, size.height]);
 
   /** How far from a followed body the camera frames it, for the canvas as it is now. */
@@ -296,7 +311,7 @@ export function CameraRig() {
     return Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
   }
 
-  function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean) {
+  function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600)) {
     if (!controls) return;
     following.current = follow;
     lastSun.current = null;
@@ -310,7 +325,12 @@ export function CameraRig() {
       flight.current = null;
       return;
     }
-    flight.current = { t0: performance.now(), dur: tokenNumber("--dur-flight", 1400), fromT: controls.target.clone(), fromP: camera.position.clone(), toP, toT, follow, from: { ...shift.current }, to };
+    const fromT = controls.target.clone(), from = camera.position.clone().sub(fromT);
+    flight.current = {
+      k: 0, last: performance.now(), dur, rate: 1, hurry: false, inbound: false, k0: 0, dive: null, fromT, toT, toP, follow,
+      zoom: zoomPath(from.length(), away.length(), fromT.distanceTo(toT)), turn: turnPath(from, away),
+      from: { ...shift.current }, to,
+    };
   }
 
   /** Ends the flight now, where it was going (a view step mid-flight, or motion switched off). */
@@ -323,6 +343,7 @@ export function CameraRig() {
     offset(f.to);
     flight.current = null;
     camera.lookAt(controls.target);
+    if (f.inbound) { inbound.k = 1; settle(); }
   }
   useEffect(() => {
     registry.endFlight = land;
@@ -330,7 +351,7 @@ export function CameraRig() {
   });
 
   /** The overview: the whole system in the free band; the --scene-frame token if the band is too short. */
-  function home(instant: boolean) {
+  function home(instant: boolean, dur?: number) {
     const fit = overviewFit(camera.fov, size.width, size.height);
     let dist = fit?.dist;
     if (!dist) {
@@ -339,9 +360,31 @@ export function CameraRig() {
     }
     homeFit.current = fit;
     if (controls) controls.maxDistance = Math.max(600, dist * 1.5);
-    start(new THREE.Vector3(), HOME_DIR.clone().multiplyScalar(dist), false, instant);
+    start(new THREE.Vector3(), HOME_DIR.clone().multiplyScalar(dist), false, instant, dur);
     homeAt.current = HOME_DIR.clone().multiplyScalar(dist);
   }
+
+  /** The first arrival (docs/DESIGN.md Motion): from among the stars, level with the orbits, up and in to the overview. */
+  function flyIn() {
+    if (!controls) return;
+    const s = new THREE.Spherical().setFromVector3(HOME_DIR);
+    controls.target.set(0, 0, 0);
+    camera.position.setFromSphericalCoords(DEEP, Math.PI / 2 - DEEP_TILT, s.theta - DEEP_TURN);
+    offset({ x: 0, y: 0 }); // the Sun in the middle of the screen, behind the loading screen's clock
+    home(false, cssMs("--dur-arrival", 7600));
+    if (flight.current) {
+      const dist = homeAt.current!.length();
+      Object.assign(flight.current, { inbound: true, dive: divePath(DEEP, dist * DIVE_TO, dist) });
+    }
+    else { inbound.k = 1; settle(); }
+  }
+  // Any click, touch, key or wheel hurries the flight in along; it still eases to its end.
+  useEffect(() => {
+    const hurry = () => { if (flight.current?.inbound) flight.current.hurry = true; };
+    const on = ["pointerdown", "keydown", "wheel"] as const;
+    on.forEach((e) => addEventListener(e, hurry, { passive: true }));
+    return () => on.forEach((e) => removeEventListener(e, hurry));
+  }, []);
 
   useFrame(() => {
     if (!controls) return;
@@ -369,6 +412,12 @@ export function CameraRig() {
         start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
       }
     }
+    if (wayIn().phase === "arriving" && inbound.k === 0 && !flight.current) flyIn();
+    // A body picked near the end of the flight in replaces it: what it was drawing still finishes.
+    if (inbound.k < 1 && !flight.current?.inbound) {
+      inbound.k = Math.min(1, inbound.k + 0.02);
+      if (wayIn().phase === "arriving") settle();
+    }
     // Closest zoom: where the loaded map still gives a texel per pixel (never inside the air, never past the fly-in distance).
     if (following.current && sel) {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
@@ -390,12 +439,19 @@ export function CameraRig() {
     const f = flight.current;
     if (f) {
       moved = true;
-      const k = Math.min(1, (performance.now() - f.t0) / f.dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, e);
-      camera.position.lerpVectors(f.fromP, f.toP, e);
+      const now = performance.now(), dt = Math.min(now - f.last, 100);
+      f.last = now;
+      if (f.hurry) f.rate += (HURRY - f.rate) * Math.min(1, dt / 200);
+      f.k = Math.min(1, f.k + (dt * f.rate) / f.dur);
+      const e = f.inbound ? drift(f.k) : easeInOut(f.k), [along, direct] = f.zoom(e), dist = f.dive ? f.dive(f.k) : direct;
+      controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, along);
+      f.turn(e, dist, camera.position).add(controls.target);
       if (f.from.x !== f.to.x || f.from.y !== f.to.y) offset({ x: THREE.MathUtils.lerp(f.from.x, f.to.x, e), y: THREE.MathUtils.lerp(f.from.y, f.to.y, e) });
-      if (k >= 1) flight.current = null;
+      if (f.inbound) {
+        inbound.k = f.k0 + (1 - f.k0) * f.k;
+        if (inbound.k >= UI_AT && wayIn().phase === "arriving") settle();
+      }
+      if (f.k >= 1) flight.current = null;
     } else if (following.current && sel) {
       moved = true;
       // Keep the selected body centered while time moves.

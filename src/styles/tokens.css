@@ -27,10 +27,16 @@
 
   --radius-none: 0;
 
-  --ease-out:   cubic-bezier(0.2, 0.7, 0.2, 1);
-  --dur-fast:   150ms;
-  --dur-reveal: 600ms;
-  --dur-flight: 1400ms;
+  --ease:        cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast:    150ms;
+  --dur-panel:   350ms;
+  --dur-reveal:  900ms;
+  --dur-glide:   1600ms;
+  --dur-flight:  2600ms;
+  --dur-arrival: 7600ms;
+
+  --clock-size: clamp(84px, 15vw, 236px);
+  --dial: 92vmin;
 
   /* Scene framing, read by the renderer: how far out the home view frames (scene
      units), and how far to shift the scene's center into the space the UI leaves free
@@ -45,8 +51,12 @@
     --ruler-h: 56px;
     --masthead-h: 48px;
     --inset: var(--space-4);
+    --clock-size: 23vw;
     --scene-frame: 14;
     --scene-shift-x: 0;
     --scene-shift-y: -0.04;
   }
+}
+@media (max-height: 560px) {
+  :root { --clock-size: clamp(48px, 16svh, 84px); }
 }

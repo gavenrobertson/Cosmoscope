@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { fileIn, inbound } from "../state/arrival";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBLIQUITY } from "./looks";
@@ -18,11 +19,15 @@ function localToScene(lx: number, ly: number, lz: number) {
   return [eq[0], -s * eq[1] + c * eq[2], -(c * eq[1] + s * eq[2])];
 }
 
+/** settled: the star map is in, or won't be. The way in waits for it: it opens on the stars. */
+export const sky = { settled: false };
+
+const DEEP_SKY = 3;
+
 export function Sky() {
   const mesh = useMemo(() => {
     const X = localToScene(1, 0, 0), Y = localToScene(0, 1, 0), Z = localToScene(0, 0, 1);
     const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthWrite: false });
-    mat.color.setScalar(0.85);
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), mat);
     m.visible = false; // until the map arrives, so the sky never shows as a gray sphere
     m.matrixAutoUpdate = false;
@@ -40,6 +45,8 @@ export function Sky() {
       .then(() => loadMap("Sky/stars", pickTier("Sky/stars", 4096)))
       .then((map) => {
         if (!live) { releaseMap(map); return; }
+        sky.settled = true;
+        fileIn("Sky/stars");
         if (isMissing(map)) return; // no stars beats a gray sphere
         mat.map = map;
         mat.needsUpdate = true;
@@ -61,6 +68,8 @@ export function Sky() {
   }, [gl, mesh]);
   // Centered on the camera: stars sit at infinity.
   useFrame(({ camera }) => {
+    // Out among the stars, before the Sun is close, the exposure is longer: the Milky Way shows. It settles on the way in.
+    (mesh.material as THREE.MeshBasicMaterial).color.setScalar(THREE.MathUtils.lerp(DEEP_SKY, 0.85, THREE.MathUtils.smootherstep(inbound.k, 0.15, 0.85)));
     mesh.matrix.setPosition(camera.position);
     mesh.matrixWorldNeedsUpdate = true;
   });

@@ -1,5 +1,5 @@
 import { Masthead } from "../ui/Masthead";
-import { Sheet } from "../ui/Sheet";
+import { Sheet, useSheet } from "../ui/Sheet";
 import { Placeholder } from "../ui/Placeholder";
 import { useRailCovered } from "../ui/Sheet";
 import { followLink } from "../state/router";
@@ -10,7 +10,7 @@ import "./mars.css";
 
 /** Mars: Perseverance at Jezero crater, the sol clock and today's raw photos. Same grammar as the live sky. */
 export function MarsSurface() {
-  const sheet = useStore((s) => s.sheet);
+  const sheet = useSheet();
   const selected = useStore((s) => s.selected);
   const covered = useRailCovered();
   return (

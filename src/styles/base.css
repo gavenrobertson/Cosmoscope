@@ -32,6 +32,16 @@ a { color: inherit; }
 .placeholder > .ph-name { font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); }
 .placeholder > .ph-note { font: 400 11px/1.4 var(--font-mono); color: var(--ink-soft); }
 
+/* The wordmark: the masthead's and the loading screen's, which become one. */
+.brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
+@media (max-width: 767px) { .brand { font-size: 11px; letter-spacing: 0.28em; } }
+
+/* The oversized clock's digits: the page's (live.css) and the loading screen's (loader.css), which become one. */
+.clock-time {
+  display: block; font: 300 var(--clock-size)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
+  letter-spacing: -0.005em; color: var(--ink);
+}
+
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   user-select: none; /* read aloud, not copied */
@@ -53,12 +63,13 @@ a { color: inherit; }
 [data-backing].is-backed::after { opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-backing]::after { transition: opacity var(--dur-fast) var(--ease-out); }
+  :root:not([data-motion="off"]) :is(button, a) { transition: color var(--dur-fast) var(--ease), text-decoration-color var(--dur-fast) var(--ease); }
+  [data-backing]::after { transition: opacity var(--dur-fast) var(--ease); }
   /* The page-load reveal (DESIGN.md Motion): the scene first (scene.css: the Sun, then orbits and
      planets), then the clock, rail and ruler (--i 1 to 3), --dur-fast apart. Held while the scene
      loads its maps (data-scene, set by the scene). */
-  .reveal { animation: reveal var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--dur-reveal) + (var(--i, 1) - 1) * var(--dur-fast)); }
-  [data-scene="loading"] .reveal { animation-play-state: paused; }
+  .reveal { animation: reveal var(--dur-reveal) var(--ease) both; animation-delay: calc(var(--dur-reveal) + (var(--i, 1) - 1) * var(--dur-fast)); }
+  :is([data-scene="loading"], [data-scene="arriving"]) .reveal { animation-play-state: paused; }
   /* Visibility rides the keyframes: fill-mode both holds the from-frame while the scene loads and through each
      delay, so held UI is out of the tab order and hit testing until it starts to fade in. Tab and clicks never
      land on a control nobody can see (WCAG 2.4.7). Where the reveal doesn't run (the Motion switch, below) it

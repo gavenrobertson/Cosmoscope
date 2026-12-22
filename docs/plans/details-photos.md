@@ -40,4 +40,4 @@ Supporting action 3 in the brief: "look up any body: what it is, how far away it
 - [ ] Fresh code and render review
 
 ## Status
-Waiting for the owner's approval. No code until then.
+Approved 2026-12-22. Paused for the loading screen, then next. Found while picking: the library's date is when a picture was posted, not taken (a 1989 Neptune photo says 1998), so each caption's year comes from NASA's description, checked by hand.

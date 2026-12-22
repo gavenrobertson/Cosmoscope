@@ -12,7 +12,6 @@
 .masthead { --backing-x: 0px; --backing-y: 0px; }
 /* Always a band, like the ruler's: stars otherwise sit inside the small mono source line. */
 .masthead[data-backing]::after { border-width: 0 0 1px; opacity: 1; }
-.brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
 .source { display: flex; gap: var(--space-2); align-items: center; white-space: nowrap; }
 .live-dot { width: 7px; height: 7px; background: var(--ink); }
 .live-dot.is-now { background: var(--accent); }
@@ -132,8 +131,6 @@
 /* The clock: the biggest thing on screen. Amber only at now. */
 .clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
 .clock-time {
-  display: block; font: 300 clamp(84px, 15vw, 236px)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
-  letter-spacing: -0.005em; color: var(--ink);
   /* The face has about 0.1em of space above its numerals: take it out of the top margin, so the gaps
      the eye sees are the scale's (20 px date to digits, 12 px digits to state) at every size. */
   margin: calc(var(--space-4) - 0.1em) 0 var(--space-3) -0.04em;
@@ -199,6 +196,7 @@
 
 /* Sheets: right side on tablet and desktop, bottom on phones. */
 .sheet {
+  --sheet-from: 100% 0;
   position: absolute; z-index: 3; top: var(--masthead-h); right: 0; bottom: var(--ruler-h); width: var(--sheet-w);
   background: var(--bg-raised); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
   display: grid; grid-template-rows: auto 1fr; overflow: hidden;
@@ -219,6 +217,13 @@
 
 /* Phones and small tablets give a sheet the full width: keep its lines to 60-75 characters (DESIGN.md Type). */
 .headline, .sheet-text, .credits dd { max-width: 30em; }
+/* A sheet slides in from the edge it hangs on, and back out. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) .sheet { animation: sheet-in var(--dur-panel) var(--ease) both; }
+  :root:not([data-motion="off"]) .sheet.is-leaving { animation: sheet-out var(--dur-panel) var(--ease) both; pointer-events: none; }
+  @keyframes sheet-in { from { translate: var(--sheet-from); } }
+  @keyframes sheet-out { to { translate: var(--sheet-from); } }
+}
 /* The headline sentence: the lead clause in ink (DESIGN.md Type). */
 .headline { font: 400 16px/1.5 var(--font-body); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .headline-lead, .sheet-text.about-lead { color: var(--ink); }
@@ -245,7 +250,6 @@
 
 @media (max-width: 767px) {
   .masthead { gap: var(--space-3); } /* at 375 px --space-4 pushed About 5 px past the inset */
-  .brand { font-size: 11px; letter-spacing: 0.28em; }
   .source-name { display: none; }
   .about-btn { margin-left: var(--space-1); }
   .sound-btn { margin-left: var(--space-1); }
@@ -269,22 +273,19 @@
   .ph-photos { display: none; }
   .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
   .clock[data-backing]::after { border-bottom-width: 0; } /* the ruler's top line is its edge */
-  .clock-time { font-size: 23vw; }
   .ruler-offset, .scale-note { display: none; }
   /* Three rows of two at the right inset, the bottom level with the clock's, right of its digits. */
   .view-controls { bottom: calc(var(--ruler-h) + var(--space-3)); grid-template-columns: repeat(2, var(--space-5)); }
   .ruler-btn { padding: 0 var(--space-3); letter-spacing: 0.2em; }
   /* Everything between masthead and ruler: a partial height cut through the rail's rows. The rail under it
-     is hidden, so Tab doesn't walk through buttons nobody can see. */
+     is inert (useRailCovered), so Tab doesn't walk through buttons nobody can see. */
   .sheet { inset: var(--masthead-h) 0 var(--ruler-h) 0; width: auto; border-left: 0; border-top: 1px solid var(--line); }
-  .live:has(> .sheet) .rail { visibility: hidden; }
 }
 
 /* 560 px tall or less (phone landscape, 200 % zoom): a smaller clock, so the clock, the ruler and the
    rail all stay on screen (the page itself never scrolls: drags over the scene turn it). */
 @media (max-height: 560px) {
-  .live { --clock-size: clamp(48px, 16svh, 84px); }
-  .clock-time { font-size: var(--clock-size); }
+  .clock-time { font-size: var(--clock-size); } /* set in tokens.css */
 }
 /* On phones the rail is a top block over the clock's column, so it scrolls, ending --space-2 above the clock's
    panel: the clock is its date and state lines (11 px mono, line-height 1.3), its margins, and 0.8 of the time's size

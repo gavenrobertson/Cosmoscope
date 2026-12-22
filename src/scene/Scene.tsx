@@ -12,6 +12,7 @@ import { CameraRig } from "./CameraRig";
 import { Effects } from "./Effects";
 import { LabelUpdater } from "./LabelUpdater";
 import { registry } from "./registry";
+import { arrival, holdScene, inbound, useArrival } from "../state/arrival";
 import { exposure, reveal, sceneReady } from "./exposure";
 import { useMotion } from "./motion";
 import { stepForKey } from "./viewSteps";
@@ -38,16 +39,16 @@ export function Scene() {
   // On phones every sheet covers the whole view (between masthead and ruler): out of the tab order and the
   // accessibility tree then, as the rail and the View buttons are, so focus never lands on a view nobody can see.
   const wide = useMedia(WIDE);
-  const covered = useStore((s) => s.sheet !== null) && !wide;
+  const sheet = useStore((s) => s.sheet !== null) && !wide;
+  // ...and until the UI is in: the loading screen covers it, and the flight in can't be steered.
+  const { phase } = useArrival();
+  const covered = sheet || phase === "loading" || phase === "arriving";
 
-  // Hold the page-load reveal until the bodies are in (Bodies calls sceneReady), set before the first
-  // paint so nothing starts early. A slow network waits no more than a few seconds for the clock.
+  // Hold the way in until the bodies and stars are in (Bodies calls sceneReady), set before the first
+  // paint so nothing starts early.
   useLayoutEffect(() => {
-    const root = document.documentElement;
     reveal.k.value = 0;
-    root.dataset.scene = "loading";
-    const cap = window.setTimeout(sceneReady, 4000);
-    return () => { clearTimeout(cap); delete root.dataset.scene; };
+    return holdScene();
   }, []);
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
@@ -81,7 +82,8 @@ export function Scene() {
     <div
       className="scene"
       ref={(el) => { registry.canvasHost = el; }}
-      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      // A tap during the flight in hurries it along (CameraRig); it doesn't also pick a planet.
+      onPointerDown={(e) => (down.current = arrival().phase === "arriving" ? null : { x: e.clientX, y: e.clientY })}
       onPointerUp={onPointerUp}
       onKeyDown={onKeyDown}
       tabIndex={0}
@@ -100,7 +102,7 @@ export function Scene() {
         camera={{ fov: 38, near: 0.05, far: 3000, position: [20, 50, 60] }}
         onCreated={({ gl, camera }) => {
           // Dev only: lets scripts read renderer stats and the camera.
-          if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __camera: camera, __registry: registry, __exposure: exposure, __reveal: reveal });
+          if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __camera: camera, __registry: registry, __exposure: exposure, __reveal: reveal, __inbound: inbound });
         }}
       >
         <Contain>

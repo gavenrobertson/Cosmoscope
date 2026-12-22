@@ -7,9 +7,11 @@ import { displayTime, useStore } from "../state/store";
 import { LOOKS, DEG, eqToScene, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
 import { cloudDrift, motion } from "./motion";
+import { fileIn, inbound } from "../state/arrival";
 import { exposure, reveal, sceneReady } from "./exposure";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, sharpDistance, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
+import { sky } from "./Sky";
 
 // Phone budget (DESIGN.md): 64×32 spheres except the body the camera follows. Its air shell gets
 // half the surface's segments: the glow is soft, and only the limb's outline shows the facets.
@@ -25,12 +27,13 @@ function loadOverview(gl: THREE.WebGLRenderer) {
   const maps = initTextures(gl).then(async () => {
     const month = displayTime().getUTCMonth();
     const keys = BODIES.map((b) => colorKey(b.id, month));
-    const tier = (k: string) => loadMap(k, pickTier(k, OVERVIEW));
+    const counted = <T,>(k: string, map: Promise<T>) => map.finally(() => fileIn(k)); // the loading dial counts these
+    const tier = (k: string) => counted(k, loadMap(k, pickTier(k, OVERVIEW)));
     const [colors, night, clouds, ring] = await Promise.all([
       Promise.all(keys.map(tier)),
       tier("Earth/night"),
       tier("Earth/clouds"),
-      loadPng("/textures/Saturn/ring.png"),
+      counted("Saturn/ring", loadPng("/textures/Saturn/ring.png")),
     ]);
     return { month, color: new Map(keys.map((k, i) => [k, colors[i]])), night, clouds, ring };
   });
@@ -49,15 +52,18 @@ export function Bodies() {
   const frames = useRef(0);
   useFrame(({ camera, gl, size }) => {
     bufferHeight = gl.domElement.height;
-    // The maps are in: the reveal starts with the Sun (exposure.ts), on the second frame, once the
-    // first has compiled every shader (a long stall that would otherwise eat the CSS fades' start).
-    if (frames.current < 2 && ++frames.current === 2) sceneReady();
+    // The maps are in: the way in starts once the stars are too, on the second frame or later, once the
+    // first has compiled every shader (a long stall that would otherwise eat the start of it).
+    if (frames.current < 2) frames.current++;
+    if (frames.current === 2 && sky.settled) { frames.current++; sceneReady(); }
     // The planets and orbits fade in with the planet labels' layer (scene.css: half a reveal after
     // the canvas starts, over --dur-reveal): its opacity is their brightness, so CSS keeps one clock
     // even when a frame stalls. 1 under reduced motion (no animation) or with no layer.
     if (reveal.k.value < 1) {
       const layer = document.querySelector(".labels");
-      reveal.k.value = layer ? parseFloat(getComputedStyle(layer).opacity) : 1;
+      const k = layer ? parseFloat(getComputedStyle(layer).opacity) : 1;
+      // On the flight in they come up well before their labels.
+      reveal.k.value = Math.max(reveal.k.value, k, inbound.k < 1 ? THREE.MathUtils.smoothstep(inbound.k, 0.2, 0.55) : 0);
     }
     for (const h of Object.values(registry.bodies)) h?.frame(camera, size.height);
   }, 0);

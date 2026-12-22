@@ -3,6 +3,7 @@
 // (minDistance), maxDistance and the polar limits apply as they do to a drag.
 import * as THREE from "three";
 import type { OrbitControls } from "three-stdlib";
+import { inbound } from "../state/arrival";
 import { getState } from "../state/store";
 import { registry } from "./registry";
 
@@ -34,7 +35,7 @@ function controls() {
  */
 export function turn(dx: number, dy: number) {
   const c = controls();
-  if (!c) return;
+  if (!c || inbound.k < 1) return; // the flight in only hurries (CameraRig)
   registry.endFlight();
   const now = performance.now(), flight = getState().flight.id;
   const at = { theta: c.getAzimuthalAngle(), phi: c.getPolarAngle() };
@@ -53,7 +54,7 @@ export function turn(dx: number, dy: number) {
 /** One step in (dir 1) or out (dir -1), within the controls' distance limits. */
 export function zoom(dir: 1 | -1) {
   const c = controls();
-  if (!c) return;
+  if (!c || inbound.k < 1) return;
   registry.endFlight();
   if (dir > 0) c.dollyIn(ZOOM);
   else c.dollyOut(ZOOM);
