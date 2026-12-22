@@ -93,7 +93,7 @@ export function LabelUpdater() {
     };
     const projRadius = (id: BodyId, px: number, py: number) => {
       const h = registry.bodies[id]!;
-      up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(h.radius).add(h.group.position);
+      up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(h.drawn).add(h.group.position);
       const e = project(up);
       return Math.hypot(e.x - px, e.y - py);
     };
@@ -101,18 +101,18 @@ export function LabelUpdater() {
     const fovHalf = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2);
     const diskRadius = (h: BodyHandle) => {
       const d = camera.position.distanceTo(h.group.position);
-      return d <= h.radius ? Infinity : (Math.tan(Math.asin(h.radius / d)) / Math.tan(fovHalf)) * (H / 2);
+      return d <= h.drawn ? Infinity : (Math.tan(Math.asin(h.drawn / d)) / Math.tan(fovHalf)) * (H / 2);
     };
 
     /** Screen points on circles of the given radii (in body radii) in a body's ring plane; those behind the camera are skipped. */
-    const ringPoints = (h: { group: THREE.Object3D; radius: number; pole: THREE.Vector3 }, radii: number[], steps: number, each: (q: { x: number; y: number }) => void) => {
+    const ringPoints = (h: { group: THREE.Object3D; drawn: number; pole: THREE.Vector3 }, radii: number[], steps: number, each: (q: { x: number; y: number }) => void) => {
       ringU.set(1, 0, 0).cross(h.pole);
       if (ringU.lengthSq() < 1e-6) ringU.set(0, 0, 1).cross(h.pole);
       ringU.normalize();
       ringV.crossVectors(h.pole, ringU).normalize();
       for (const k of radii) {
         for (let i = 0; i < steps; i++) {
-          const a = (i / steps) * Math.PI * 2, dk = k * h.radius;
+          const a = (i / steps) * Math.PI * 2, dk = k * h.drawn;
           ringP.copy(h.group.position).addScaledVector(ringU, Math.cos(a) * dk).addScaledVector(ringV, Math.sin(a) * dk);
           const q = project(ringP);
           if (!q.behind) each(q);

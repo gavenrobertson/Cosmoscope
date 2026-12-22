@@ -217,12 +217,18 @@
   .sheet-head, .sheet-body { padding-right: var(--inset); }
 }
 
-.credits { display: grid; gap: var(--space-2); }
+/* Phones and small tablets give a sheet the full width: keep its lines to 60-75 characters (DESIGN.md Type). */
+.headline, .sheet-text, .credits dd { max-width: 30em; }
+/* The headline sentence: the lead clause in ink (DESIGN.md Type). */
+.headline { font: 400 16px/1.5 var(--font-body); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.headline-lead, .sheet-text.about-lead { color: var(--ink); }
+.about-section { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.credits { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .credits dl { display: grid; gap: var(--space-1); }
 .credits dt { font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); margin-top: var(--space-2); }
 .credits dd, .sheet-text { font: 400 16px/1.5 var(--font-body); color: var(--ink-soft); }
 .affiliation { border-top: 1px solid var(--line); padding-top: var(--space-3); } /* closes the credits; not one of them */
-/* On phones and in windows under 660 px tall the scene has no room for the scale note, so the sheets end with it. */
+/* On phones and in windows under 660 px tall the scene has no room for the scale note, so the Details sheet ends with it. */
 @media (min-width: 768px) and (min-height: 660px) { .sheet-scale-note { display: none; } }
 
 /* The Motion switch, first in the Layers sheet: Sound's pattern, the state in the words and in ink when on. */
@@ -234,8 +240,8 @@
 .motion-btn:focus-visible { outline: none; }
 .motion-btn:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
 @media (hover: hover) { .motion-btn:not([aria-disabled="true"]):hover { color: var(--ink); } }
-.credits a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
-@media (hover: hover) { .credits a:hover { text-decoration-color: var(--ink); } }
+.sheet-body a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+@media (hover: hover) { .sheet-body a:hover { text-decoration-color: var(--ink); } }
 
 @media (max-width: 767px) {
   .masthead { gap: var(--space-3); } /* at 375 px --space-4 pushed About 5 px past the inset */

@@ -47,7 +47,7 @@ export function Bodies() {
   const maps = use(loadOverview(gl));
   // After the camera rig (-1), before the composer renders (1).
   const frames = useRef(0);
-  useFrame(({ camera, gl }) => {
+  useFrame(({ camera, gl, size }) => {
     bufferHeight = gl.domElement.height;
     // The maps are in: the reveal starts with the Sun (exposure.ts), on the second frame, once the
     // first has compiled every shader (a long stall that would otherwise eat the CSS fades' start).
@@ -59,7 +59,7 @@ export function Bodies() {
       const layer = document.querySelector(".labels");
       reveal.k.value = layer ? parseFloat(getComputedStyle(layer).opacity) : 1;
     }
-    for (const h of Object.values(registry.bodies)) h?.frame?.(camera);
+    for (const h of Object.values(registry.bodies)) h?.frame(camera, size.height);
   }, 0);
   return BODIES.map((b) => <Body key={b.id} def={b} maps={maps} />);
 }
@@ -82,6 +82,14 @@ function fadeIn(m: THREE.ShaderMaterial) {
   m.fragmentShader = "uniform float uReveal;\n" + m.fragmentShader.replace(/}\s*$/, "  gl_FragColor *= uReveal;\n}");
   return m;
 }
+
+/**
+ * From far off a body is drawn larger, so in the overview each planet is a globe and not a speck: under 16 px,
+ * its radius on screen is 4 times the square root of its true one, like the distances. The order stays (the Sun
+ * largest, Mercury smallest), small windows get smaller globes, and it lets go smoothly as the camera
+ * closes in: from 16 px up a body is drawn true. Near a conjunction, neighbouring inner planets can overlap.
+ */
+const enlarge = (px: number) => Math.max(1, 4 / Math.sqrt(px));
 
 function buildBody(def: BodyDef, maps: Overview) {
   const look = LOOKS[def.id];
@@ -136,7 +144,7 @@ function buildBody(def: BodyDef, maps: Overview) {
     spin.add(clouds); // turns with the ground, plus a slow drift (setTime): a snapshot, set moving
   }
   let glowScale = 1.03;
-  let frame: ((camera: THREE.Camera) => void) | undefined;
+  let glow: ((camera: THREE.Camera) => void) | undefined;
   if (look.shading === "sun") {
     const CORONA = 4; // the quad's half-width, in Sun radii
     const cm = coronaMaterial(CORONA);
@@ -149,8 +157,8 @@ function buildBody(def: BodyDef, maps: Overview) {
     const view = new THREE.Frustum(), viewM = new THREE.Matrix4(), disk = new THREE.Sphere();
     const { smoothstep, lerp } = THREE.MathUtils;
     // Everything that depends on the camera's distance is set once a frame before anything draws
-    // (Frame, below), even while the Sun is off screen: the bloom and the labels use it everywhere.
-    frame = (camera) => {
+    // (frame, below), even while the Sun is off screen: the bloom and the labels use it everywhere.
+    glow = (camera) => {
       camera.getWorldPosition(cam);
       surface.getWorldPosition(sun);
       const R = surface.getWorldScale(scale).x * def.radius;
@@ -313,11 +321,18 @@ function buildBody(def: BodyDef, maps: Overview) {
   return {
     group,
     radius: def.radius,
+    get drawn() { return def.radius * group.scale.x; },
     hasRing: !!look.ring,
     pole: poleToScene(look.pole),
     get texWidth() { return texWidth; },
     get glowScale() { return glowScale; },
-    frame,
+    frame(camera: THREE.Camera, height: number) {
+      const cam = camera as THREE.PerspectiveCamera;
+      const px = (def.radius / cam.position.distanceTo(group.position) / Math.tan((cam.fov / 2) * DEG)) * (height / 2);
+      group.scale.setScalar(enlarge(px));
+      group.updateMatrixWorld();
+      glow?.(camera);
+    },
     /** Map tiers: high for the body the camera follows and the one before it. */
     setLevel,
     /** Sphere segments: high only for the body the camera follows (DESIGN.md Phone budget). */

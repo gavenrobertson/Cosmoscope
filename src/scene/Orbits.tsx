@@ -39,23 +39,28 @@ export function Orbits() {
   }, [items]);
 
   const lastDay = useRef<number | null>(null);
+  const lastDrawn = useRef(0);
   // Their opacities before the reveal's share (exposure.ts): the orbits fade in with the planets.
   const fade = useRef({ orbit: 0.55, tick: 0.9 }).current;
   useFrame(({ camera }) => {
     const t = displayTime();
     const day = Math.floor(t.getTime() / DAY);
-    if (day !== lastDay.current) {
+    // Bodies are drawn larger from far off (Body.tsx), so the gap their ticks leave follows the camera, in steps.
+    const drawn = BODIES.reduce((n, b) => n + (registry.bodies[b.id]?.drawn ?? 0), 0);
+    if (day !== lastDay.current || Math.abs(drawn - lastDrawn.current) > 0.1 * lastDrawn.current) {
       lastDay.current = day;
+      lastDrawn.current = drawn;
       for (const { def, ticks, pos, cache } of items) {
         const arr = pos.array as Float32Array;
         let n = 0;
         // The body marks today; ticks on or next to its (enlarged) disk would read as rings.
         const [bx, by, bz] = scenePos(def.id, t);
+        const gap = (registry.bodies[def.id]?.drawn ?? def.radius) * 1.8;
         for (let d = -TICK_DAYS; d <= TICK_DAYS; d++) {
           let p = cache.get(day + d);
           if (!p) cache.set(day + d, (p = scenePos(def.id, new Date((day + d) * DAY))));
           const [x, y, z] = p;
-          if (Math.hypot(x - bx, y - by, z - bz) < def.radius * 1.8) continue;
+          if (Math.hypot(x - bx, y - by, z - bz) < gap) continue;
           const r = Math.hypot(x, z) || 1;
           const len = d === 0 ? 0.55 : d % 10 === 0 ? 0.38 : 0.22;
           arr[n++] = x - (x / r) * len; arr[n++] = y; arr[n++] = z - (z / r) * len;

@@ -4,6 +4,7 @@ import { Masthead } from "../ui/Masthead";
 import { Clock } from "../ui/Clock";
 import { NowRuler } from "../ui/NowRuler";
 import { BodyRail } from "../ui/BodyRail";
+import { Headline } from "../ui/Headline";
 import { Sheet } from "../ui/Sheet";
 import { Placeholder } from "../ui/Placeholder";
 import { ViewControls } from "../ui/ViewControls";
@@ -11,7 +12,7 @@ import { MotionSwitch } from "../ui/MotionSwitch";
 import { useStore } from "../state/store";
 import "./live.css";
 
-/** The scene's scale note: bottom-right from 768 px up; on phones, the last paragraph of the Details and About sheets. */
+/** The scene's scale note: bottom-right from 768 px up; on phones, the last paragraph of the Details sheet. */
 const SCALE_NOTE = "Heliocentric, ecliptic plane. Distances on a square-root scale; planet sizes enlarged.";
 
 /** Home: the live solar system, the clock, the Now Ruler and the selected body. */
@@ -40,7 +41,7 @@ export function LiveSky() {
         </Sheet>
       )}
       {sheet === "details" && <DetailsSheet />}
-      {sheet === "about" && <AboutSheet scaleNote />}
+      {sheet === "about" && <AboutSheet sky />}
     </main>
     </>
   );
@@ -52,7 +53,7 @@ function DetailsSheet() {
   return (
     <Sheet title={selected} kicker="Details">
       {/* At every width: the rail shows only the readouts (docs/plans/rail-redesign.md). */}
-      <Placeholder name="Headline sentence" note="Distance + light time for this second, from the data" />
+      <Headline id={selected} />
       <Placeholder name="Photos of this body" note="NASA Image and Video Library grid, credited" />
       <Placeholder name="Position table" note="One row per day, today marked" />
       <p className="sheet-text sheet-scale-note">{SCALE_NOTE}</p>
@@ -82,16 +83,24 @@ function Credits() {
   );
 }
 
-/** Shared with the Mars view, which leaves the scale note out: nothing on that view is to the sky's scale. */
-export function AboutSheet({ scaleNote = false }: { scaleNote?: boolean }) {
+/** Shared with the Mars view, which leaves the sky's scale out: nothing on that view is drawn to it. */
+export function AboutSheet({ sky = false }: { sky?: boolean }) {
   return (
     <Sheet title="About">
-      <Placeholder name="What this is" note="One paragraph, from docs/copy.md" />
-      <Placeholder name="Data sources" note="astronomy-engine · JPL Horizons · NASA raw images · NASA Image Library, each with its timestamp" />
-      <Placeholder name="Scale note" note="Square-root distances, enlarged planets; surface motion (Sun, clouds, bands) sped up so you can see it, and stopped with Motion in the Layers sheet" />
+      <p className="sheet-text about-lead">A real-time 3D solar system explorer. Everything is where it is right now.</p>
+      <section className="about-section" aria-labelledby="about-positions">
+        <h3 className="label-mono" id="about-positions">Positions</h3>
+        <p className="sheet-text">Computed in your browser for the second on the clock, with <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>. Each planet also faces the way it really does, except Venus, whose map is its clouds, and Jupiter and Saturn, whose maps are mosaics, so their storms aren&rsquo;t at their real longitudes.</p>
+      </section>
+      {sky && (
+        <section className="about-section" aria-labelledby="about-scale">
+          <h3 className="label-mono" id="about-scale">Scale and motion</h3>
+          <p className="sheet-text">{SCALE_NOTE}</p>
+          <p className="sheet-text">The Sun&rsquo;s surface, Earth&rsquo;s clouds and Jupiter&rsquo;s bands move faster than they really do, so you can see it. Motion, in the Layers sheet, stops them.</p>
+        </section>
+      )}
       <Credits />
       <p className="sheet-text affiliation">Not affiliated with or endorsed by NASA.</p>
-      {scaleNote && <p className="sheet-text sheet-scale-note">{SCALE_NOTE}</p>}
     </Sheet>
   );
 }

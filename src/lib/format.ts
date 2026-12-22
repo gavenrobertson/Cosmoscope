@@ -1,11 +1,12 @@
 import { DAY } from "./astro";
 
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const pad = (n: number) => String(n).padStart(2, "0");
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-const dayLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+export const dayLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 export const dateLine = (d: Date) => `${dayLine(d)} · UTC`;
 
 export type Units = "imperial" | "metric";
@@ -37,6 +38,13 @@ export function lightTimeParts(sec: number): [string, string][] {
   return [[String(Math.floor(s / 3600)), "h"], [pad(Math.floor((s % 3600) / 60)), "min"]];
 }
 
+/** Light time in words, rounded down like the readout: "8 minutes", "1 hour 16 minutes". */
+export function lightTimeWords(sec: number): string {
+  const m = Math.floor(sec / 60), h = Math.floor(m / 60);
+  // No-break spaces, so a number never ends a line without its unit.
+  return [h && count(h, "hour"), m % 60 && count(m % 60, "minute")].filter(Boolean).map((t) => String(t).replace(" ", "\u00a0")).join(" ") || "less than a minute";
+}
+
 /**
  * Range rate in mi/s or km/s: two decimals under 1, one from there up, chosen after rounding so
  * the digit count doesn't jump at 1. Closing or receding from the sign; a rate that rounds to
@@ -58,7 +66,6 @@ export function offsetText(ms: number): string {
   return `${sign}${d} d ${pad(h)} h`;
 }
 
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /**
  * The offset in words, for screen readers: "now", "12 days 4 hours ahead", "1 day ago",
  * "less than an hour ahead". With the shown time it ends with that day: ", Fri 1 Jan 2027 UTC".
