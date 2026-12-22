@@ -6,7 +6,9 @@ export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-export const dayLine = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+/** "Tue 22 Dec", where the year is said once elsewhere. */
+export const dayShort = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+export const dayLine = (d: Date) => `${dayShort(d)} ${d.getUTCFullYear()}`;
 export const dateLine = (d: Date) => `${dayLine(d)} · UTC`;
 
 export type Units = "imperial" | "metric";

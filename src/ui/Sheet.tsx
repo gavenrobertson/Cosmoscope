@@ -20,9 +20,12 @@ export function useSheet() {
   return open ?? shown;
 }
 
+/** Clear of the sheet's edges when it opens at a photo: the focus ring, and --space-2. */
+const EDGE = 8;
+
 /** Side sheet on tablet and desktop, bottom sheet on phones. Escape closes it. */
 export function Sheet({ title, kicker, children }: { title: string; kicker?: string; children: ReactNode }) {
-  const close = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
   const leaving = useStore((s) => s.sheet === null);
   // Each time it opens, also when it's opened again on its way out. Focus goes back as it starts to close,
   // not once it's gone: it can't be used while it slides out.
@@ -30,7 +33,13 @@ export function Sheet({ title, kicker, children }: { title: string; kicker?: str
     if (leaving) return;
     const active = document.activeElement as HTMLElement | null;
     if (active && active !== document.body && !active.closest(".sheet")) opener = active;
-    close.current?.focus();
+    // At its start (a photo picked in the rail), or at Close. Scrolled by hand: focus() would also scroll the
+    // sheet itself, which is still off its place as it slides in.
+    const start = body.current?.querySelector<HTMLElement>("[data-start]");
+    (start ?? close.current)?.focus({ preventScroll: true });
+    const box = body.current, item = start?.closest("li");
+    // The whole photo with its caption in view, or if that doesn't fit, from its top.
+    if (box) box.scrollTop = item ? Math.min(item.offsetTop - EDGE, item.offsetTop + item.offsetHeight + EDGE - box.clientHeight) : 0;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setState({ sheet: null });
     window.addEventListener("keydown", onKey);
     return () => {
@@ -39,7 +48,9 @@ export function Sheet({ title, kicker, children }: { title: string; kicker?: str
       if (getState().sheet !== null) return;
       const to = opener;
       opener = null;
-      to?.focus();
+      // The rail's thumbnails can go while the sheet is open (another body, a shorter window): Details stays.
+      const there = to?.isConnected && to.getClientRects().length > 0;
+      (there ? to : document.querySelector<HTMLElement>(".details-btn") ?? to)?.focus();
     };
   }, [leaving]);
   return (
@@ -51,7 +62,7 @@ export function Sheet({ title, kicker, children }: { title: string; kicker?: str
         </div>
         <button ref={close} type="button" className="sheet-close label-mono" onClick={() => setState({ sheet: null })}>Close</button>
       </div>
-      <div className="sheet-body">{children}</div>
+      <div ref={body} className="sheet-body">{children}</div>
     </div>
   );
 }

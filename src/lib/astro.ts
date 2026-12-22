@@ -3,7 +3,7 @@
 import * as A from "astronomy-engine";
 
 export const AU_KM = 149597870.7;
-const C_KMS = 299792.458;
+export const C_KMS = 299792.458;
 const EQJ_ECL = A.Rotation_EQJ_ECL();
 export const DAY = 86400000;
 
@@ -43,14 +43,17 @@ export function scenePos(id: BodyId, date: Date): [number, number, number] {
 
 export interface Readout { au: number; km: number; lightSec: number; rateKms: number; fromSun: boolean }
 
-/** Distance from Earth (from the Sun, for Earth), light time and range rate. */
+const distanceAu = (id: BodyId, date: Date) => {
+  const v = A.GeoVector(id === "Earth" ? A.Body.Sun : (id as A.Body), date, true);
+  return Math.hypot(v.x, v.y, v.z);
+};
+/** Distance from Earth (from the Sun, for Earth). */
+export const distanceKm = (id: BodyId, date: Date) => distanceAu(id, date) * AU_KM;
+
+/** That distance, with its light time and range rate. */
 export function readout(id: BodyId, date: Date): Readout {
-  const dist = (d: Date) => {
-    const v = id === "Earth" ? A.GeoVector(A.Body.Sun, d, true) : A.GeoVector(id as A.Body, d, true);
-    return Math.hypot(v.x, v.y, v.z);
-  };
-  const au = dist(date);
-  const later = dist(new Date(date.getTime() + 60000));
+  const au = distanceAu(id, date);
+  const later = distanceAu(id, new Date(date.getTime() + 60000));
   const km = au * AU_KM;
   return { au, km, lightSec: km / C_KMS, rateKms: ((later - au) * AU_KM) / 60, fromSun: id === "Earth" };
 }

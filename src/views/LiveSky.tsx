@@ -6,6 +6,8 @@ import { NowRuler } from "../ui/NowRuler";
 import { BodyRail } from "../ui/BodyRail";
 import { Headline } from "../ui/Headline";
 import { Sheet, useSheet } from "../ui/Sheet";
+import { PhotoGrid } from "../ui/Photos";
+import { DayTable } from "../ui/DayTable";
 import { Placeholder } from "../ui/Placeholder";
 import { ViewControls } from "../ui/ViewControls";
 import { MotionSwitch } from "../ui/MotionSwitch";
@@ -54,8 +56,8 @@ function DetailsSheet() {
     <Sheet title={selected} kicker="Details">
       {/* At every width: the rail shows only the readouts (docs/plans/rail-redesign.md). */}
       <Headline id={selected} />
-      <Placeholder name="Photos of this body" note="NASA Image and Video Library grid, credited" />
-      <Placeholder name="Position table" note="One row per day, today marked" />
+      <PhotoGrid key={selected} id={selected} />
+      <DayTable id={selected} />
       <p className="sheet-text sheet-scale-note">{SCALE_NOTE}</p>
     </Sheet>
   );
@@ -88,12 +90,12 @@ export function AboutSheet({ sky = false }: { sky?: boolean }) {
   return (
     <Sheet title="About">
       <p className="sheet-text about-lead">A real-time 3D solar system explorer. Everything is where it is right now.</p>
-      <section className="about-section" aria-labelledby="about-positions">
+      <section className="sheet-section" aria-labelledby="about-positions">
         <h3 className="label-mono" id="about-positions">Positions</h3>
         <p className="sheet-text">Computed in your browser for the second on the clock, with <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>. Each planet also faces the way it really does, except Venus, whose map is its clouds, and Jupiter and Saturn, whose maps are mosaics, so their storms aren&rsquo;t at their real longitudes.</p>
       </section>
       {sky && (
-        <section className="about-section" aria-labelledby="about-scale">
+        <section className="sheet-section" aria-labelledby="about-scale">
           <h3 className="label-mono" id="about-scale">Scale and motion</h3>
           <p className="sheet-text">{SCALE_NOTE}</p>
           <p className="sheet-text">The Sun&rsquo;s surface, Earth&rsquo;s clouds and Jupiter&rsquo;s bands move faster than they really do, so you can see it. Motion, in the Layers sheet, stops them.</p>

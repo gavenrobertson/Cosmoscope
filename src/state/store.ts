@@ -15,6 +15,8 @@ export interface State {
   flight: { id: number; instant: boolean };
   offsetMs: number;
   sheet: Sheet;
+  /** The photo the Details sheet opens at, from the rail's thumbnails; null opens it at the top. */
+  photo: number | null;
   layers: { spacecraft: boolean; lightDelay: boolean };
   /** Sound on (src/audio/engine.ts). Remembered between visits; off until the visitor turns it on. */
   sound: boolean;
@@ -35,6 +37,7 @@ let state: State = {
   flight: { id: 0, instant: false },
   offsetMs: 0,
   sheet: null,
+  photo: null,
   layers: { spacecraft: false, lightDelay: false },
   sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
   units: (() => { try { return localStorage.getItem("cosmoscope.units") === "metric" ? "metric" : "imperial"; } catch { return "imperial"; } })(),
@@ -74,7 +77,8 @@ export function useStore<T>(pick: (s: State) => T): T {
 /** The time everything on screen is computed for. */
 export const displayTime = () => new Date(Date.now() + state.offsetMs);
 
-const LIMIT = 36500 * DAY;
+/** As far as the clock goes, either way: 100 years. */
+export const LIMIT = 36500 * DAY;
 export function setOffset(ms: number) {
   const clamped = Math.max(-LIMIT, Math.min(LIMIT, ms));
   setState({ offsetMs: Math.abs(clamped) < 1000 ? 0 : clamped });

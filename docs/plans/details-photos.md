@@ -40,4 +40,11 @@ Supporting action 3 in the brief: "look up any body: what it is, how far away it
 - [ ] Fresh code and render review
 
 ## Status
-Approved 2026-12-22. Paused for the loading screen, then next. Found while picking: the library's date is when a picture was posted, not taken (a 1989 Neptune photo says 1998), so each caption's year comes from NASA's description, checked by hand.
+Approved and built 2026-12-22. Changed from the plan:
+- **No Worker route.** The library answers one ID at a time, but every picture's address follows from its ID, and the text never changes. So `src/data/photos.ts` holds NASA's titles and credits, and the browser loads the pictures from NASA. No preview server change was needed.
+- **Pictures open in a new tab,** so the clock and the view aren't lost.
+- **Pale Blue Dot left out:** DESIGN.md keeps it for a duotone, and at this size Earth can't be seen in it.
+- **Earth from Saturn left out** for the same reason: a two-pixel dot. An Apollo 11 picture took its place.
+- The two later Venus radar pictures say 1990–92, the years Magellan mapped with radar, because NASA gives no date for them.
+
+Found while picking: the library's date is when a picture was posted, not taken (a 1989 Neptune photo says 1998), so each caption's year comes from NASA's description, checked by hand.
