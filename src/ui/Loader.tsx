@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useArrival } from "../state/arrival";
 import { cssMs } from "../lib/duration";
+import { FullMark, Mark } from "./Mark";
 import { useSecondTick } from "./useNow";
 import "./loader.css";
 
@@ -70,33 +71,53 @@ function Failed() {
 function Dial({ waiting, away, progress }: { waiting: boolean; away: boolean; progress: number }) {
   useSecondTick();
   const now = new Date(), [{ ticks, months }] = useState(() => yearDial(now));
-  const clock = useRef<HTMLParagraphElement>(null), brand = useRef<HTMLParagraphElement>(null);
+  const clock = useRef<HTMLParagraphElement>(null), brand = useRef<HTMLParagraphElement>(null), mark = useRef<HTMLDivElement>(null);
+  // When the files are in before the logo has drawn itself, it finishes on the way and the small mark waits for it.
+  const [born] = useState(() => performance.now());
+  const drawing = useMemo(() => (away ? Math.max(0, cssMs("--dur-glide") - (performance.now() - born)) : 0), [away, born]);
 
-  // The clock and the wordmark glide to the page's own. Same type and size there, so they only move.
+  // The clock, the mark and the wordmark glide to the page's own. The type is the same size there, so it only
+  // moves; the mark shrinks too, and its ticks give way to the small mark's plain orbit (loader.css).
   useLayoutEffect(() => {
     if (!away || still()) return;
-    const pairs = [[clock.current, ".clock .clock-time"], [brand.current, ".masthead .brand"]] as const;
+    const pairs = [[clock.current, ".clock .clock-time"], [brand.current, ".masthead .brand-name"], [mark.current, ".masthead .logo-mark"]] as const;
     const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
-    const glides = pairs.map(([el, page]) => {
-      const home = document.querySelector(page);
-      if (!el || !home) return null;
+    const way = (el: HTMLElement, home: Element) => {
       const a = el.getBoundingClientRect(), b = home.getBoundingClientRect();
-      return el.animate(
-        [{ translate: "0 0" }, { translate: `${b.left - a.left}px ${b.top - a.top}px` }],
-        { duration: cssMs("--dur-glide"), easing, fill: "forwards" },
+      return { x: b.left - a.left, y: b.top - a.top, scale: el === mark.current ? b.width / a.width : 1 };
+    };
+    const glide = cssMs("--dur-glide");
+    const go = (el: HTMLElement, to: Keyframe, options: KeyframeAnimationOptions = {}) =>
+      el.animate([{ translate: "0 0" }, to], { duration: glide, easing, fill: "both", ...options });
+    const glides: Animation[] = [];
+    let word = 0; // how far the wordmark goes sideways
+    for (const [el, page] of pairs) {
+      const home = document.querySelector(page);
+      if (!el || !home) continue;
+      const { x, y, scale } = way(el, home);
+      if (el !== mark.current) { glides.push(go(el, { translate: `${x}px ${y}px` })); word = x; continue; }
+      // The mark starts above the wordmark and ends at its left. It shrinks and moves left early on, so the two
+      // never cross, and goes straight to its own height, so it never leaves the screen.
+      glides.push(
+        go(el, { translate: `${word}px ${y}px` }),
+        go(el, { translate: `${x - word}px 0` }, { duration: glide * 0.6, composite: "add" }),
+        el.animate([{ scale: 1 }, { scale }], { duration: glide * 0.6, easing, fill: "both" }),
       );
-    });
+    }
     // A new window size moves the page's own: these go straight to where they are now.
-    const place = () => pairs.forEach(([el, page], i) => {
-      const home = document.querySelector(page);
-      if (!el || !home) return;
-      glides[i]?.cancel();
-      el.style.translate = "none";
-      const a = el.getBoundingClientRect(), b = home.getBoundingClientRect();
-      el.style.translate = `${b.left - a.left}px ${b.top - a.top}px`;
-    });
+    const place = () => {
+      glides.forEach((g) => g.cancel());
+      for (const [el, page] of pairs) {
+        const home = document.querySelector(page);
+        if (!el || !home) continue;
+        el.style.translate = el.style.scale = "none";
+        const { x, y, scale } = way(el, home);
+        el.style.translate = `${x}px ${y}px`;
+        el.style.scale = `${scale}`;
+      }
+    };
     addEventListener("resize", place);
-    return () => { removeEventListener("resize", place); glides.forEach((g) => g?.cancel()); };
+    return () => { removeEventListener("resize", place); glides.forEach((g) => g.cancel()); };
   }, [away]);
 
   const pct = Math.round(progress * 100);
@@ -117,6 +138,7 @@ function Dial({ waiting, away, progress }: { waiting: boolean; away: boolean; pr
           <path className="is-past" d={SECONDS.slice(0, now.getUTCSeconds() + 1).join("")} />
         </svg>
       </div>
+      <div ref={mark} className="loader-mark" style={{ ["--drawing" as string]: `${drawing}ms` }}><FullMark /><Mark /></div>
       <p ref={brand} className="loader-brand brand" aria-hidden="true">Cosmoscope</p>
       <p ref={clock} className="loader-clock clock-time" aria-hidden="true">{now.toISOString().slice(11, 19)}</p>
       <p className="loader-status label-mono" role="progressbar" aria-label="Loading planet maps" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-hidden={!waiting}>

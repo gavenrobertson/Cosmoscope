@@ -36,6 +36,8 @@
   --dur-arrival: 7600ms;
 
   --clock-size: clamp(84px, 15vw, 236px);
+  --mark: 28px;
+  --mark-large: 12vmin;
   --dial: 92vmin;
 
   /* Scene framing, read by the renderer: how far out the home view frames (scene
@@ -52,6 +54,7 @@
     --masthead-h: 48px;
     --inset: var(--space-4);
     --clock-size: 23vw;
+    --mark: 20px;
     --scene-frame: 14;
     --scene-shift-x: 0;
     --scene-shift-y: -0.04;

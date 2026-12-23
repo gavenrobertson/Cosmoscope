@@ -1,0 +1,4 @@
+/* The logo (docs/DESIGN.md Logo). */
+.logo-mark { display: block; flex: none; width: var(--mark); height: var(--mark); }
+.mark-orbit { fill: none; stroke: var(--ink); }
+.mark-planet { fill: var(--accent); }

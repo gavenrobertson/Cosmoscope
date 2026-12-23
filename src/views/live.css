@@ -380,8 +380,8 @@
 @media (max-width: 359px) {
   .readouts { grid-template-columns: repeat(3, auto); justify-content: space-between; }
 }
-/* Under 375 px the masthead's time goes (the clock below shows the same second, its date line ends in UTC); the
-   live dot stays. About ran past the screen's edge at 320 px. */
-@media (max-width: 374px) {
+/* Under 410 px the masthead's time goes (the clock below shows the same second, its date line ends in UTC); the
+   live dot stays. With the logo mark, it's what doesn't fit. */
+@media (max-width: 409px) {
   .masthead .source-time { display: none; }
 }
