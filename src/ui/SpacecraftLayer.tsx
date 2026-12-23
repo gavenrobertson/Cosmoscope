@@ -84,21 +84,21 @@ function CraftRow({ id }: { id: CraftId }) {
   const units = useStore((s) => s.units);
   const selected = useStore((s) => s.selected === id);
   const wide = useMedia(WIDE);
-  const gap = useCraftGap(id);
+  const gap = useCraftGap(id), ready = useStore((s) => s.crafts === "ready");
   const r = gap === null ? readout(id, displayTime()) : null;
   const [dist, unit, words] = r ? distParts(r.km, units) : [];
   return (
     <li>
       <button
         type="button"
-        className={gap ? "is-gap" : undefined}
+        className={gap && ready ? "is-gap" : undefined}
         aria-current={selected ? "true" : undefined}
         // On phones the sheet covers the scene, so it closes to show the flight.
         onClick={() => { selectBody(id); if (!wide) setState({ sheet: null }); }}
       >
         <span className="craft-name">{id}</span>{" "}
         {r ? <span className="craft-dist">{dist} <span aria-hidden="true">{unit}</span><span className="visually-hidden">{words} from Earth</span></span>
-          : <span className="craft-dist">{gap?.replace(/\.$/, "").replace("Its path is", "Path")}</span>}
+          : <span className="craft-dist">{ready ? gap?.replace(/\.$/, "").replace("Its path is", "Path") : "Loading"}</span>}
       </button>
     </li>
   );

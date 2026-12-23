@@ -126,7 +126,7 @@ export function LabelUpdater() {
       }
     };
 
-    // The spacecraft markers. One behind a planet is hidden with its label; one inside a planet's enlarged disc
+    // The spacecraft markers. One behind a planet is hidden with its label, unless it's the followed one, whose place is always marked; one inside a planet's enlarged disc
     // (a flyby, a launch) shows on it, because that's where it is.
     const markers = new Map<TargetId, { x: number; y: number }>();
     for (const id of CRAFT_IDS) {
@@ -136,7 +136,7 @@ export function LabelUpdater() {
         const s = project(c.position);
         if (!s.behind) p = { x: s.x, y: s.y };
         const d = camera.position.distanceTo(c.position);
-        for (const b of PRIORITY) {
+        for (const b of id === selected ? [] : PRIORITY) {
           const h = registry.bodies[b];
           if (!p || !h || c.position.distanceTo(h.group.position) <= h.drawn || camera.position.distanceTo(h.group.position) > d) continue;
           const q = project(h.group.position);
@@ -308,10 +308,11 @@ export function LabelUpdater() {
       // The followed spacecraft always has its name: centred over or under its bracket if there's no room beside it.
       const centred = !box && isCraft(id) && id === selected;
       if (centred) {
-        place: for (const w of [full, short]) {
+        // ...and over a planet, backed, if it's passing one with no sky near enough.
+        place: for (const clear of [true, false]) for (const w of [full, short]) {
           for (const b of [true, false]) {
             const c = { x: Math.max(gap.edge, Math.min(W - gap.edge - w, mx - w / 2)), y: b ? my + gy : my - hh - gy, w, h: hh };
-            if (fits(c) && !hits(c)) { box = c; below = b; isShort = w !== full; break place; }
+            if (fits(c) && !(clear ? hits(c) : placed.some((q) => c.x < q.x + q.w && c.x + c.w > q.x && c.y < q.y + q.h && c.y + c.h > q.y))) { box = c; below = b; isShort = w !== full; break place; }
           }
         }
       }

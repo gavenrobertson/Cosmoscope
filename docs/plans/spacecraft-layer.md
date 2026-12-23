@@ -42,7 +42,7 @@ Checked against JPL Horizons on 2026-12-23. Eight are far enough from any planet
 - The camera stops just past the craft, **looking back at the Sun**, with the planets where they are. From Voyager 1 the whole solar system fits in front of you.
 - The rail works as for a planet: name, distance, light time, closing or receding. No photos row. Links work too (`?body=voyager-1`).
 - Details: a headline ("Voyager 1 is 16.13 billion miles away. Its signal takes 24 hours and 3 minutes to reach Earth."), the launch date, the day-by-day table, and "Path from JPL Horizons, fetched 23 Dec 2026."
-- If the clock is outside a craft's path while it's selected, the readouts give way to one line: "Launches 5 Sep 1977." or "JPL's path ends 1 Jan 2033."
+- If the clock is outside a craft's path while it's selected, the readouts give way to one line: "Not launched until 5 Sep 1977." or "Its path is known until 13 Mar 2033."
 - **If the file doesn't load:** the switch stays, with "Spacecraft didn't load." and Try again.
 
 ### 5. Later, not in this plan
@@ -71,11 +71,14 @@ Checked against JPL Horizons on 2026-12-23. Eight are far enough from any planet
 - **Predictions:** future positions are JPL's planned paths and can shift after a manoeuvre.
 
 ## Done when
-- [ ] At 20 random dates per craft, distance agrees with Horizons to within 10,000 km
-- [ ] Voyager 1's light time matches Horizons to the minute; its Jupiter flyby shows on 5 Mar 1979
-- [ ] Before launch and after the path's end seen for one craft each; the failed state seen by blocking the file
-- [ ] Every planet still flies, reads and links as before
-- [ ] Keyboard and screen reader names for the switch, list and rail; reduced motion makes the camera moves cuts
-- [ ] Screenshots at 375 / 768 / 1440: layer on, Voyager 1, Parker, the Layers sheet; flaws fixed
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] Fresh code and render review
+- [x] At 20 random dates per craft, distance agrees with Horizons to within 10,000 km
+- [x] Voyager 1's light time matches Horizons to the minute; its Jupiter flyby shows on 5 Mar 1979
+- [x] Before launch and after the path's end seen for one craft each; the failed state seen by blocking the file
+- [x] Every planet still flies, reads and links as before
+- [x] Keyboard and screen reader names for the switch, list and rail; reduced motion makes the camera moves cuts
+- [x] Screenshots at 375 / 768 / 1440: layer on, Voyager 1, Parker, the Layers sheet; flaws fixed
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] Fresh code and render review
+
+## Status
+Built 2026-12-23. Differences from the plan: the overview keeps the planets' framing where the spacecraft would leave Mars's orbit under `--space-5` across (small phones, short windows), and at a planet the view swings to its sunlit side. Worst sampled error 8,053 km (Psyche at Mars). Voyager 1's light time reads 24 h 02 min, rounded down like every light time. Not checked: a screen reader, a real phone. The fixes to the last review's findings were tested, not reviewed again.

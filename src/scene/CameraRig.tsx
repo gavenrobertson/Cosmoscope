@@ -57,6 +57,8 @@ interface Flight {
   /** The flight in, and where on it this flight starts (0, or further on after a resize). */
   inbound: boolean; k0: number; dive: ((k: number) => number) | null;
   fromT: THREE.Vector3; toT: THREE.Vector3; toP: THREE.Vector3; follow: boolean;
+  /** Where the camera started, from fromT. */
+  start: THREE.Vector3;
   zoom: ReturnType<typeof zoomPath>; turn: ReturnType<typeof turnPath>;
   from: Shift; to: Shift;
 }
@@ -67,6 +69,12 @@ const SETTLED = 400;
 const CRAFT_BACK = 0.3, CRAFT_NEAR = 3;
 /** At a planet (a launch, a flyby) the view swings round to the planet's sunlit side, this far, between these many of its radii out. */
 const LIT_TURN = 140 * THREE.MathUtils.DEG2RAD, LIT_FROM = 2, LIT_BY = 1.2;
+/** How far clear of a planet the line of sight to a craft keeps, in its radii; how near a pole the camera may come, in radians. */
+const CLEAR = 1.3, POLE = 0.05;
+/** How quickly a followed craft's view catches up with the clock, in ms. */
+const CARRY = 250;
+/** Where a craft's view stands, and the turn over a pole it was kept from (carry). */
+interface CraftView { spot: THREE.Vector3; dist: number; at: THREE.Spherical; over: number }
 /** How far above it the Sun shows, and the largest the Sun's radius may look, as shares of the free band's height. */
 const SUN_OVER = 0.3, SUN_SIZE = 0.16;
 /**
@@ -247,9 +255,11 @@ export function CameraRig() {
   // How the overview was framed (overviewFit), null if it fell back to the tokens.
   const homeFit = useRef<Home | null>(null);
   // The spacecraft the overview was framed round, those it should be and since when, and whether the switch asked.
-  const framed = useRef(""), wanted = useRef({ ids: "", offset: 0, since: 0, on: false, switched: false, checked: false });
+  const framed = useRef(""), wanted = useRef({ ids: "", offset: 0, since: 0, on: getState().layers.spacecraft, switched: false, checked: false });
   // The view of the followed spacecraft as it was last placed (craftFrame), so it can move with the craft.
-  const lastCraft = useRef<{ spot: THREE.Vector3; turn: THREE.Quaternion; dist: number } | null>(null);
+  const lastCraft = useRef<CraftView | null>(null);
+  // The part of its change still to come (carry): turns in radians, zoom as a logarithm.
+  const pending = useRef({ theta: 0, phi: 0, zoom: 0 });
   // Where the overview put the camera, until a flight leaves it.
   const homeAt = useRef<THREE.Vector3 | null>(null);
 
@@ -369,12 +379,53 @@ export function CameraRig() {
     return a + Math.asin(Math.min(1, (dist / spot.length()) * Math.sin(a)));
   }
 
-  /** Where a craft's view stands: its distance, and the turn from the scene's axes to its own (away from the Sun, north). */
-  function craftFrame(id: TargetId, spot: THREE.Vector3) {
-    const dist = followDist(id), by = passing(spot), back = pastCraft(spot, tiltOver(spot, dist));
-    if (by) back.applyAxisAngle(new THREE.Vector3(0, 1, 0), LIT_TURN * by.k);
-    const side = new THREE.Vector3(0, 1, 0).cross(back).normalize();
-    return { spot: spot.clone(), dist, away: back, turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, back.clone().cross(side), back)) };
+  /** Where a craft's view stands: the direction to the camera, and its distance. */
+  function craftFrame(id: TargetId, spot: THREE.Vector3): CraftView {
+    const dist = followDist(id), by = passing(spot), away = pastCraft(spot, tiltOver(spot, dist));
+    if (by) away.applyAxisAngle(new THREE.Vector3(0, 1, 0), LIT_TURN * by.k);
+    // Beside a planet, that can put the planet in front of the craft: turn away from it until the line of sight is clear.
+    for (const { id: b, radius } of BODIES) {
+      const h = b === "Sun" ? undefined : registry.bodies[b];
+      if (!h) continue;
+      const to = h.group.position.clone().sub(spot), gap = to.length();
+      if (gap <= radius || gap > dist + radius) continue; // inside its disc the marker shows on it
+      const clear = Math.asin(Math.min(1, (radius * CLEAR) / gap)), short = clear - away.angleTo(to);
+      if (short <= 0) continue;
+      const axis = to.clone().cross(away);
+      if (axis.lengthSq() < 1e-8) axis.set(0, 1, 0);
+      away.applyAxisAngle(axis.normalize(), short * THREE.MathUtils.smoothstep(gap, radius, radius * 1.1));
+    }
+    return { spot: spot.clone(), dist, at: new THREE.Spherical().setFromVector3(away), over: 0 };
+  }
+  /**
+   * Moves a craft's view with it: v, the camera from the craft, gets the change in craftFrame since last time, so
+   * any turn or zoom of the visitor's stays. It eases in over CARRY, since a flyby can swing the view right round in a
+   * day or two of clock time. Kept short of the poles, where it would flip over; what that held back is given back
+   * with the next change. Whether v changed.
+   */
+  function carry(id: TargetId, spot: THREE.Vector3, v: THREE.Vector3, dt: number) {
+    const was = lastCraft.current, p = pending.current;
+    if (!was || !was.spot.equals(spot)) {
+      const now = (lastCraft.current = craftFrame(id, spot)), round = 2 * Math.PI;
+      flyDist.current = now.dist;
+      if (was) {
+        const turn = now.at.theta - was.at.theta;
+        p.theta += turn - round * Math.round(turn / round);
+        p.phi += now.at.phi - was.at.phi + was.over;
+        p.zoom += Math.log(now.dist / was.dist);
+      }
+    }
+    const left = Math.max(Math.abs(p.theta), Math.abs(p.phi), Math.abs(p.zoom));
+    if (!left) return false;
+    const k = motion.reduced || left < 1e-4 ? 1 : 1 - Math.exp(-dt / CARRY);
+    const s = new THREE.Spherical().setFromVector3(v), phi = s.phi + p.phi * k;
+    s.phi = THREE.MathUtils.clamp(phi, POLE, Math.PI - POLE);
+    lastCraft.current!.over += phi - s.phi;
+    s.theta += p.theta * k;
+    s.radius *= Math.exp(p.zoom * k);
+    v.setFromSpherical(s);
+    p.theta *= 1 - k; p.phi *= 1 - k; p.zoom *= 1 - k;
+    return true;
   }
 
   function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600)) {
@@ -382,6 +433,7 @@ export function CameraRig() {
     following.current = follow;
     lastSun.current = null;
     lastCraft.current = null;
+    pending.current = { theta: 0, phi: 0, zoom: 0 };
     homeAt.current = null;
     const toP = toT.clone().add(away);
     const to = rest(follow);
@@ -394,7 +446,7 @@ export function CameraRig() {
     }
     const fromT = controls.target.clone(), from = camera.position.clone().sub(fromT);
     flight.current = {
-      k: 0, last: performance.now(), dur, rate: 1, hurry: false, inbound: false, k0: 0, dive: null, fromT, toT, toP, follow,
+      k: 0, last: performance.now(), dur, rate: 1, hurry: false, inbound: false, k0: 0, dive: null, fromT, toT, toP, follow, start: from,
       zoom: zoomPath(from.length(), away.length(), fromT.distanceTo(toT)), turn: turnPath(from, away),
       from: { ...shift.current }, to,
     };
@@ -467,8 +519,9 @@ export function CameraRig() {
     return () => on.forEach((e) => removeEventListener(e, hurry));
   }, []);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!controls) return;
+    const frame = Math.min(delta * 1000, 100);
     // Under reduced motion a view step lands at once, and a flight that was under way becomes a cut.
     controls.enableDamping = !motion.reduced;
     if (motion.reduced) land();
@@ -479,9 +532,11 @@ export function CameraRig() {
     // spacecraft's flight waits for its path, and for the clock to reach a day it's on it.
     const placed = spot && (s.selected === "Sun" || spot.lengthSq() > 0);
     // The overview follows what's flying: the switch, the paths arriving, or the clock passing a launch.
-    const want = wanted.current, wide = s.layers.spacecraft && s.crafts === "ready", ids = CRAFT_IDS.filter((id) => registry.crafts[id].flying).join();
-    if (wide !== want.on) { want.on = wide; want.switched = true; }
+    const want = wanted.current, ids = CRAFT_IDS.filter((id) => registry.crafts[id].flying).join();
+    if (s.layers.spacecraft !== want.on) { want.on = !want.on; want.switched = true; }
     if (ids !== want.ids || s.offsetMs !== want.offset) { want.ids = ids; want.offset = s.offsetMs; want.since = performance.now(); want.checked = false; }
+    // The switch changed nothing (none are flying): it isn't a reason to take the view back later.
+    if (want.switched && ids === framed.current && (!want.on || s.crafts === "ready")) want.switched = false;
     // OrbitControls aimed the camera earlier this frame; anything below that moves it re-aims at the end.
     let moved = false;
     if (s.flight.id !== lastFlight.current && placed) {
@@ -493,7 +548,7 @@ export function CameraRig() {
       if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
       else {
         const dist = followDist(s.selected);
-        const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : craftFrame(s.selected, spot).away.clone();
+        const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : new THREE.Vector3().setFromSpherical(craftFrame(s.selected, spot).at);
         flyDist.current = dist;
         start(spot.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
         if (!sel) lastCraft.current = craftFrame(s.selected, spot);
@@ -503,6 +558,8 @@ export function CameraRig() {
     else if (lastFlight.current === -1 && !homeAt.current && isCraft(s.selected)) { moved = true; home(true); }
     // A spacecraft picked for a day it isn't flying: nothing to follow, so the overview until the clock gets there.
     else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && following.current) { moved = true; home(false); }
+    // Someone following a spacecraft the clock has just taken off its path: the same, and back to it when it returns.
+    else if (following.current && isCraft(s.selected) && !spot && s.crafts === "ready") { moved = true; home(false); lastFlight.current = -2; }
     // Someone following a planet stays with it, whatever the switch does.
     else if (following.current) want.switched = false;
     // The overview draws back to take in every spacecraft that's flying, or closes in again: at the switch, and if
@@ -547,6 +604,13 @@ export function CameraRig() {
       f.last = now;
       if (f.hurry) f.rate += (HURRY - f.rate) * Math.min(1, dt / 200);
       f.k = Math.min(1, f.k + (dt * f.rate) / f.dur);
+      // A craft's view changes as the clock moves, so its flight is steered to where that puts it now.
+      if (f.follow && spot && !sel) {
+        const away = f.toP.clone().sub(f.toT);
+        if (carry(s.selected, spot, away, frame)) { f.zoom = zoomPath(f.start.length(), away.length(), f.fromT.distanceTo(spot)); f.turn = turnPath(f.start, away); }
+        f.toT.copy(spot);
+        f.toP.copy(spot).add(away);
+      }
       const e = f.inbound ? drift(f.k) : easeInOut(f.k), [along, direct] = f.zoom(e), dist = f.dive ? f.dive(f.k) : direct;
       controls.target.lerpVectors(f.fromT, f.follow && spot ? spot : f.toT, along);
       f.turn(e, dist, camera.position).add(controls.target);
@@ -565,14 +629,8 @@ export function CameraRig() {
       if (!sel) {
         // A spacecraft's distance from the Sun changes a lot (Parker), or its height over the planets (Voyager): the
         // view is worked out again as it moves, keeping any turn or zoom of the visitor's.
-        const was = lastCraft.current;
-        if (!was || !was.spot.equals(spot)) {
-          const now = (lastCraft.current = craftFrame(s.selected, spot));
-          if (was) {
-            camera.position.sub(controls.target).applyQuaternion(was.turn.invert()).applyQuaternion(now.turn).multiplyScalar(now.dist / was.dist).add(controls.target);
-            flyDist.current = now.dist;
-          }
-        }
+        const away = camera.position.clone().sub(controls.target);
+        if (carry(s.selected, spot, away, frame)) camera.position.copy(controls.target).add(away);
       }
       else {
         // ...and keep the view's angle to the Sun, so scrubbing the ruler shows seasons and
