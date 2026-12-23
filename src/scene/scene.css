@@ -74,6 +74,7 @@
 .label.is-left::before { left: auto; right: -10px; transform: rotate(45deg); transform-origin: right center; }
 .label.is-below::before { top: -7px; transform: rotate(45deg); }
 .label.is-left.is-below::before { transform: rotate(-45deg); }
+.label.is-centred::before { content: none; } /* over or under its bracket: nothing to lead to */
 .label.is-short .label-val { display: none; }
 .label-name { color: var(--ink-soft); }
 .label.is-selected .label-name { color: var(--ink); } /* the selected body's label; the rest step back */

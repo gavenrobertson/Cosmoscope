@@ -61,8 +61,12 @@ interface Flight {
   from: Shift; to: Shift;
 }
 const HURRY = 7;
+/** The overview waits this long, in ms, for the clock to stop passing launches. */
+const SETTLED = 400;
 /** How far past a spacecraft the camera stops: this share of its distance from the Sun, and never inside a planet it's passing. */
 const CRAFT_BACK = 0.3, CRAFT_NEAR = 3;
+/** At a planet (a launch, a flyby) the view swings round to the planet's sunlit side, this far, between these many of its radii out. */
+const LIT_TURN = 140 * THREE.MathUtils.DEG2RAD, LIT_FROM = 2, LIT_BY = 1.2;
 /** How far above it the Sun shows, and the largest the Sun's radius may look, as shares of the free band's height. */
 const SUN_OVER = 0.3, SUN_SIZE = 0.16;
 /**
@@ -190,13 +194,14 @@ const centre = (box: Rect, b: Rect, width: number, height: number): Shift => ({
   y: (box.y0 + box.y1 - b.y0 - b.y1) / 2 / height,
 });
 /** What the overview was framed round, and from how far. */
-interface Home { dist: number; pts: THREE.Vector3[] }
+interface Home { dist: number; pts: THREE.Vector3[]; crafts?: boolean }
 /**
  * The overview's distance: Neptune's orbit fits the free band, --space-4 clear of its edges, and with the
- * Spacecraft layer on, every spacecraft too (crafts). Where
+ * Spacecraft layer on, every spacecraft too (crafts), unless that leaves Mars's orbit under --space-5 across
+ * (small phones, short windows): their markers would bury the Sun, so it keeps the planets' framing. Where
  * that leaves Mars's orbit under --space-7 across (phones, short landscape windows), Mercury to Mars
  * merge into one blob around the Sun, so it fits Saturn's orbit instead and Uranus and Neptune may
- * sit outside the band, spacecraft or not. Null if the band can't be measured or is too short.
+ * sit outside the band. Null if the band can't be measured or is too short.
  */
 function overviewFit(fov: number, width: number, height: number, crafts: THREE.Vector3[]): Home | null {
   const b = freeBand(width, height);
@@ -211,9 +216,13 @@ function overviewFit(fov: number, width: number, height: number, crafts: THREE.V
     }
     return { dist: hi, pts };
   };
-  if (crafts.length) return fit([...orbitOf("Neptune"), ...crafts]);
-  const all = fit(orbitOf("Neptune")), mars = screenBox(orbitOf("Mars"), all.dist, fov, width, height);
-  return mars.x1 - mars.x0 >= tokenNumber("--space-7") ? all : fit(orbitOf("Saturn"));
+  const mars = (h: Home) => { const b = screenBox(orbitOf("Mars"), h.dist, fov, width, height); return b.x1 - b.x0; };
+  if (crafts.length) {
+    const wide = fit([...orbitOf("Neptune"), ...crafts]);
+    if (mars(wide) >= tokenNumber("--space-5")) return { ...wide, crafts: true };
+  }
+  const all = fit(orbitOf("Neptune"));
+  return mars(all) >= tokenNumber("--space-7") ? all : fit(orbitOf("Saturn"));
 }
 /** The overview's view shift: what it was fitted to, centred in the free band. */
 function overviewShift(home: Home, fov: number, width: number, height: number): Shift | null {
@@ -237,8 +246,10 @@ export function CameraRig() {
   const shift = useRef<Shift>({ x: 0, y: 0 });
   // How the overview was framed (overviewFit), null if it fell back to the tokens.
   const homeFit = useRef<Home | null>(null);
-  // Whether the overview takes the spacecraft in: the layer is on and their paths are here.
-  const withCrafts = useRef(false);
+  // The spacecraft the overview was framed round, those it should be and since when, and whether the switch asked.
+  const framed = useRef(""), wanted = useRef({ ids: "", offset: 0, since: 0, on: false, switched: false, checked: false });
+  // The view of the followed spacecraft as it was last placed (craftFrame), so it can move with the craft.
+  const lastCraft = useRef<{ spot: THREE.Vector3; turn: THREE.Quaternion; dist: number } | null>(null);
   // Where the overview put the camera, until a flight leaves it.
   const homeAt = useRef<THREE.Vector3 | null>(null);
 
@@ -298,7 +309,7 @@ export function CameraRig() {
         return;
       }
     }
-    if (!f) { offset(rest(following.current)); return; }
+    if (!f) { lastCraft.current = null; offset(rest(following.current)); return; }
     // Mid-flight: a new flight from here, to where the new size puts it, in the time that was left.
     const left = Math.max(cssMs("--dur-reveal"), f.dur * (1 - f.k));
     if (f.follow) {
@@ -311,14 +322,15 @@ export function CameraRig() {
   }, [camera, size.width, size.height]);
 
   /** How far from a followed body the camera frames it, for the canvas as it is now. */
-  function followDist(id: TargetId) {
+  function followDist(id: TargetId): number {
     if (isCraft(id)) {
       // A spacecraft is a marker of one size from anywhere, so this sets how much of the system shows past it.
       const spot = spotOf(id);
       if (!spot) return Infinity;
       // The Sun's size from its definition: from a link, the paths can be here before the bodies are.
       const r = spot.length(), sun = BODIES[0].radius;
-      return Math.max(CRAFT_NEAR, r * CRAFT_BACK, sun / Math.sin(bandAngle(SUN_SIZE)) - r);
+      const past = Math.max(CRAFT_NEAR, r * CRAFT_BACK, sun / Math.sin(bandAngle(SUN_SIZE)) - r), by = passing(spot);
+      return by ? THREE.MathUtils.lerp(past, followDist(by.id), by.k) : past;
     }
     const sel = registry.bodies[id];
     if (!sel) return Infinity;
@@ -338,6 +350,16 @@ export function CameraRig() {
     return Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
   }
 
+  /** The planet a craft is at, if any, and how far the view has swung round to its sunlit side (0 to 1). */
+  function passing(spot: THREE.Vector3) {
+    for (const { id, radius } of BODIES) {
+      const h = id === "Sun" ? undefined : registry.bodies[id];
+      const k = h ? 1 - THREE.MathUtils.smoothstep(spot.distanceTo(h.group.position), radius * LIT_BY, radius * LIT_FROM) : 0;
+      if (k > 0) return { id, k };
+    }
+    return null;
+  }
+
   /** The angle a share of the free band's height takes up, from the middle of the view. */
   const bandAngle = (share: number) =>
     Math.atan(((share * band(size.width, size.height).height) / (size.height / 2)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
@@ -347,10 +369,19 @@ export function CameraRig() {
     return a + Math.asin(Math.min(1, (dist / spot.length()) * Math.sin(a)));
   }
 
+  /** Where a craft's view stands: its distance, and the turn from the scene's axes to its own (away from the Sun, north). */
+  function craftFrame(id: TargetId, spot: THREE.Vector3) {
+    const dist = followDist(id), by = passing(spot), back = pastCraft(spot, tiltOver(spot, dist));
+    if (by) back.applyAxisAngle(new THREE.Vector3(0, 1, 0), LIT_TURN * by.k);
+    const side = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+    return { spot: spot.clone(), dist, away: back, turn: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, back.clone().cross(side), back)) };
+  }
+
   function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600)) {
     if (!controls) return;
     following.current = follow;
     lastSun.current = null;
+    lastCraft.current = null;
     homeAt.current = null;
     const toP = toT.clone().add(away);
     const to = rest(follow);
@@ -388,7 +419,9 @@ export function CameraRig() {
 
   /** The overview: the whole system in the free band; the --scene-frame token if the band is too short. */
   function home(instant: boolean, dur?: number) {
-    const crafts = withCrafts.current ? CRAFT_IDS.flatMap((id) => spotOf(id)?.clone() ?? []) : [];
+    const flying = CRAFT_IDS.filter((id) => registry.crafts[id].flying), crafts = flying.map((id) => registry.crafts[id].position.clone());
+    framed.current = flying.join();
+    wanted.current.switched = false;
     const fit = overviewFit(camera.fov, size.width, size.height, crafts);
     let dist = fit?.dist;
     if (!dist) {
@@ -399,6 +432,17 @@ export function CameraRig() {
     if (controls) controls.maxDistance = Math.max(600, dist * 1.5);
     start(new THREE.Vector3(), HOME_DIR.clone().multiplyScalar(dist), false, instant, dur);
     homeAt.current = HOME_DIR.clone().multiplyScalar(dist);
+  }
+
+  /** Whether the clock has carried a spacecraft the overview took in out of the free band. */
+  function strayed() {
+    const b = homeFit.current?.crafts && freeBand(size.width, size.height);
+    return !!b && CRAFT_IDS.some((id) => {
+      if (!registry.crafts[id].flying) return false;
+      pv.copy(registry.crafts[id].position).project(camera);
+      const x = (pv.x * 0.5 + 0.5) * size.width, y = (-pv.y * 0.5 + 0.5) * size.height;
+      return x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1;
+    });
   }
 
   /** The first arrival (docs/DESIGN.md Motion): from among the stars, level with the orbits, up and in to the overview. */
@@ -434,8 +478,10 @@ export function CameraRig() {
     // Wait until the body is on its orbit: the arrival direction depends on where the Sun is from it. A
     // spacecraft's flight waits for its path, and for the clock to reach a day it's on it.
     const placed = spot && (s.selected === "Sun" || spot.lengthSq() > 0);
-    const wide = s.layers.spacecraft && s.crafts === "ready", widened = wide !== withCrafts.current;
-    withCrafts.current = wide;
+    // The overview follows what's flying: the switch, the paths arriving, or the clock passing a launch.
+    const want = wanted.current, wide = s.layers.spacecraft && s.crafts === "ready", ids = CRAFT_IDS.filter((id) => registry.crafts[id].flying).join();
+    if (wide !== want.on) { want.on = wide; want.switched = true; }
+    if (ids !== want.ids || s.offsetMs !== want.offset) { want.ids = ids; want.offset = s.offsetMs; want.since = performance.now(); want.checked = false; }
     // OrbitControls aimed the camera earlier this frame; anything below that moves it re-aims at the end.
     let moved = false;
     if (s.flight.id !== lastFlight.current && placed) {
@@ -447,16 +493,28 @@ export function CameraRig() {
       if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
       else {
         const dist = followDist(s.selected);
-        const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : pastCraft(spot, tiltOver(spot, dist));
+        const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : craftFrame(s.selected, spot).away.clone();
         flyDist.current = dist;
         start(spot.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
+        if (!sel) lastCraft.current = craftFrame(s.selected, spot);
       }
     }
     // A link to a spacecraft whose path isn't here yet, or whose time isn't: the overview until then.
     else if (lastFlight.current === -1 && !homeAt.current && isCraft(s.selected)) { moved = true; home(true); }
-    // The Spacecraft switch: the overview draws back to take them all in, or closes in again. Someone following
-    // a planet stays with it.
-    else if (widened && !following.current && !flight.current?.inbound && (homeAt.current || flight.current || homeFit.current)) { moved = true; home(false); }
+    // A spacecraft picked for a day it isn't flying: nothing to follow, so the overview until the clock gets there.
+    else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && following.current) { moved = true; home(false); }
+    // Someone following a planet stays with it, whatever the switch does.
+    else if (following.current) want.switched = false;
+    // The overview draws back to take in every spacecraft that's flying, or closes in again: at the switch, and if
+    // nobody has moved it, as the clock passes a launch or carries one out of view (once it settles: a glide can pass
+    // several). Behind the loading screen it's a cut, and the flight in goes to the new framing; one that's under way
+    // is left to land first.
+    else if ((homeFit.current || homeAt.current) && (ids !== framed.current || !want.checked) && inbound.k >= 1 && wayIn().phase !== "arriving") {
+      const still = homeAt.current && (flight.current || camera.position.distanceToSquared(homeAt.current) < 1e-6);
+      const settled = motion.reduced || performance.now() - want.since > SETTLED;
+      if (settled && !flight.current) want.checked = true;
+      if ((want.switched && ids !== framed.current) || (still && settled && (ids !== framed.current || (!flight.current && strayed())))) { moved = true; home(wayIn().phase === "loading"); }
+    }
     if (wayIn().phase === "arriving" && inbound.k === 0 && !flight.current) flyIn();
     // A body picked near the end of the flight in replaces it: what it was drawing still finishes.
     if (inbound.k < 1 && !flight.current?.inbound) {
@@ -504,14 +562,28 @@ export function CameraRig() {
       const delta = spot.clone().sub(controls.target);
       controls.target.add(delta);
       camera.position.add(delta);
-      // ...and keep the view's angle to the Sun, so scrubbing the ruler shows seasons and
-      // spin under the same light instead of swinging to the night side.
-      const sunNow = spot.clone().negate().normalize();
-      if (lastSun.current && lastSun.current.distanceToSquared(sunNow) > 1e-12) {
-        turn.setFromUnitVectors(lastSun.current, sunNow);
-        camera.position.sub(controls.target).applyQuaternion(turn).add(controls.target);
+      if (!sel) {
+        // A spacecraft's distance from the Sun changes a lot (Parker), or its height over the planets (Voyager): the
+        // view is worked out again as it moves, keeping any turn or zoom of the visitor's.
+        const was = lastCraft.current;
+        if (!was || !was.spot.equals(spot)) {
+          const now = (lastCraft.current = craftFrame(s.selected, spot));
+          if (was) {
+            camera.position.sub(controls.target).applyQuaternion(was.turn.invert()).applyQuaternion(now.turn).multiplyScalar(now.dist / was.dist).add(controls.target);
+            flyDist.current = now.dist;
+          }
+        }
       }
-      lastSun.current = sunNow;
+      else {
+        // ...and keep the view's angle to the Sun, so scrubbing the ruler shows seasons and
+        // spin under the same light instead of swinging to the night side.
+        const sunNow = spot.clone().negate().normalize();
+        if (lastSun.current && lastSun.current.distanceToSquared(sunNow) > 1e-12) {
+          turn.setFromUnitVectors(lastSun.current, sunNow);
+          camera.position.sub(controls.target).applyQuaternion(turn).add(controls.target);
+        }
+        lastSun.current = sunNow;
+      }
     }
     if (moved) camera.lookAt(controls.target);
   }, -1);

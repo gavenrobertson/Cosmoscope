@@ -54,14 +54,15 @@ export function SpacecraftPaths() {
     return () => { registry.craftTicks = null; };
   }, [built]);
 
-  useFrame(() => {
+  useFrame(({ camera, size }) => {
     if (!built) return;
     const { selected } = getState(), day = craftDay(displayTime()), k = motion.reduced ? 1 : 0.08;
     let ticked = false;
     for (const id of CRAFT_IDS) {
       const c = registry.crafts[id], { days, line, xyz, mat } = built.tracks[id], own = id === selected;
-      const fade = built.fade[id] += ((c.flying ? (registry.closeUp ? 0.12 : own ? 0.9 : 0.55) : 0) - built.fade[id]) * k;
+      const fade = built.fade[id] += ((c.flying ? (registry.closeUp ? 0.12 : own ? 0.3 : 0.55) : 0) - built.fade[id]) * k;
       mat.opacity = fade * reveal.k.value * THREE.MathUtils.smoothstep(inbound.k, 0.7, 1);
+      mat.color.copy(own ? built.colors.own : built.colors.path); // the followed path a step brighter, so it holds against the Sun's glow
       line.visible = mat.opacity > 0.01;
       if (!c.flying) continue;
       // From a year ago, or for the followed one from launch, to where the craft is: the point after the last whole
@@ -74,13 +75,15 @@ export function SpacecraftPaths() {
       t.moved = end;
       pos.needsUpdate = true;
       line.geometry.setDrawRange(start, end - start + 1);
-      if (own) { drawTicks(built, id, day); built.tickMat.opacity = mat.opacity; ticked = true; }
+      if (own) { drawTicks(built, id, day, camera as THREE.PerspectiveCamera, size.height); built.tickMat.opacity = Math.min(1, mat.opacity * 2); ticked = true; }
     }
     built.ticks.visible = ticked;
   });
   return built ? <primitive object={built.group} /> : null;
 }
 
+/** A tick's length, and how clear of the craft the last one stays, in pixels. */
+const TICK = 7, TICK_CLEAR = 22;
 const MOST_TICKS = 130;
 function build() {
   const group = new THREE.Group();
@@ -91,23 +94,34 @@ function build() {
   ticks.geometry.setDrawRange(0, 0);
   ticks.frustumCulled = false;
   group.add(ticks);
-  return { group, tracks, ticks, tickMat, tickPos, fade: Object.fromEntries(CRAFT_IDS.map((id) => [id, 0])) as Record<CraftId, number>, drawn: "" };
+  const colors = { path: tokenColor("--scene-orbit"), own: tokenColor("--scene-tick") };
+  const years: Partial<Record<CraftId, { p: THREE.Vector3; along: THREE.Vector3 }[]>> = {};
+  return { group, tracks, colors, years, ticks, tickMat, tickPos, fade: Object.fromEntries(CRAFT_IDS.map((id) => [id, 0])) as Record<CraftId, number>, drawn: "" };
 }
 
-const at: [number, number, number] = [0, 0, 0], p = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-/** A tick for each year since launch, across the path and level with the planets' orbits, longer the farther out it is. */
-function drawTicks(built: ReturnType<typeof build>, id: CraftId, day: number) {
-  const from = built.tracks[id].days[0], years = Math.min(MOST_TICKS, Math.floor((day - from) / YEAR)), key = `${id}${years}`;
+const at: [number, number, number] = [0, 0, 0], tick = new THREE.Vector3(), eye = new THREE.Vector3(), toCraft = new THREE.Vector3();
+/** A tick for each year since launch: as long on screen from anywhere, square to the path as it's seen, and none inside the selection bracket. */
+function drawTicks(built: ReturnType<typeof build>, id: CraftId, day: number, camera: THREE.PerspectiveCamera, height: number) {
+  const from = built.tracks[id].days[0], years = Math.min(MOST_TICKS, Math.floor((day - from) / YEAR)), craft = registry.crafts[id].position;
+  const key = [id, years, height, camera.fov, ...camera.position.toArray(), ...craft.toArray()].join();
   if (built.drawn === key) return;
   built.drawn = key;
-  const arr = built.tickPos.array as Float32Array;
-  for (let y = 1; y <= years; y++) {
-    const t = from + y * YEAR;
-    p.set(...kmToScene(craftKm(id, t)!, at));
-    dir.set(...kmToScene(craftKm(id, t - 0.5)!, at)).sub(p).cross(up).setLength(Math.max(0.22, p.length() * 0.004));
-    p.clone().add(dir).toArray(arr, (y - 1) * 6);
-    p.sub(dir).toArray(arr, (y - 1) * 6 + 3);
+  const marks = (built.years[id] ??= []);
+  for (let y = marks.length + 1; y <= years; y++) {
+    const t = from + y * YEAR, p = new THREE.Vector3(...kmToScene(craftKm(id, t)!, at));
+    marks.push({ p, along: new THREE.Vector3(...kmToScene(craftKm(id, t - 0.5)!, at)).sub(p).normalize() });
+  }
+  const arr = built.tickPos.array as Float32Array, px = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height; // the angle of one pixel
+  toCraft.copy(craft).sub(camera.position);
+  let n = 0;
+  for (const { p, along } of marks.slice(0, years)) {
+    eye.copy(p).sub(camera.position);
+    if (eye.angleTo(toCraft) < TICK_CLEAR * px) continue;
+    tick.copy(along).cross(eye).setLength((TICK / 2) * px * eye.length());
+    p.toArray(arr, n * 3); p.toArray(arr, n * 3 + 3);
+    for (let k = 0; k < 3; k++) { arr[n * 3 + k] += tick.getComponent(k); arr[n * 3 + 3 + k] -= tick.getComponent(k); }
+    n += 2;
   }
   built.tickPos.needsUpdate = true;
-  built.ticks.geometry.setDrawRange(0, years * 2);
+  built.ticks.geometry.setDrawRange(0, n);
 }

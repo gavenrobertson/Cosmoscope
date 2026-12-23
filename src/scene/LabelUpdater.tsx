@@ -199,6 +199,10 @@ export function LabelUpdater() {
     st.lastUnits = units;
     st.lastSelected = selected;
 
+    // Following a spacecraft, the Sun's glow fills much of the view: labels sit on it, backed, and keep off its disc alone.
+    const follows = isCraft(selected);
+    // With spacecraft in the scene the labels are crowded and often backed, so they keep a backing's width apart.
+    const gap = markers.size ? { x: 14, y: 5, edge: 12 } : { x: 6, y: 4, edge: 4 };
     // Bodies are obstacles too, so no label sits on another planet's disk (the Sun's with its glow).
     const disks = new Map<BodyId, Box>();
     for (const id of PRIORITY) {
@@ -206,7 +210,7 @@ export function LabelUpdater() {
       if (!h) continue;
       const p = project(h.group.position);
       if (p.behind) continue;
-      const r = Math.max(4, diskRadius(h) * h.glowScale);
+      const r = Math.max(4, diskRadius(h) * (follows ? 1 : h.glowScale));
       disks.set(id, { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r });
     }
 
@@ -245,9 +249,6 @@ export function LabelUpdater() {
       st.segs.set([x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0], segN);
       segN += 16;
     }
-    // The spacecraft markers, a segment across each: a planet's label keeps off them where it can, and covers them where it can't.
-    if (st.segs.length < segN + 4 * markers.size) { const g = new Float32Array(segN + 4 * markers.size); g.set(st.segs); st.segs = g; }
-    for (const { x, y } of markers.values()) { st.segs.set([x - MARKER, y - MARKER, x + MARKER, y + MARKER], segN); segN += 4; }
     const segs = st.segs;
     const onTicks = (b: Box) => {
       for (let i = 0; i < segN; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
@@ -275,18 +276,20 @@ export function LabelUpdater() {
       const px = at.x, py = at.y, behind = "behind" in at && at.behind;
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.
       // The offsets put the leader's start (10 px across, 7 px down from the label's corner) just past the bracket's corner.
-      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, (h ? diskRadius(h) * h.glowScale * 0.75 : MARKER) + 8);
+      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, (h ? diskRadius(h) * (follows ? 1 : h.glowScale) * 0.75 : MARKER) + 8);
       const gy = id === selected && markBox ? markBox.h / 2 + 9 : gx;
       const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : px, my = id === selected && markBox ? markBox.y + markBox.h / 2 : py;
-      // The followed spacecraft can be deep in the Sun's glow (Parker): its label keeps off the disc alone, and is backed.
-      const glare = id === selected && isCraft(id) ? registry.bodies.Sun : undefined;
-      const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([d, b]) => {
-        if (d !== "Sun" || !glare) return b;
-        const k = (1 - 1 / glare.glowScale) / 2;
-        return { x: b.x + b.w * k, y: b.y + b.h * k, w: b.w * (1 - 2 * k), h: b.h * (1 - 2 * k) };
-      }));
-      const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + 6 && b.x + b.w + 6 > q.x && b.y < q.y + q.h + 4 && b.y + b.h + 4 > q.y);
-      const fits = (b: Box) => b.x >= 4 && b.y >= 0 && b.x + b.w <= W - 4 && b.y + b.h <= H;
+      // Something on a disc (a craft at a flyby, a planet crossing the Sun) has every place beside it on that disc
+      // too, so its label goes there, backed.
+      const on = (b: Box) => Math.hypot(px - b.x - b.w / 2, py - b.y - b.h / 2) < b.w / 2;
+      const sun = registry.bodies.Sun;
+      const crossing = follows && !!h && !!sun && camera.position.distanceTo(h.group.position) < camera.position.distanceTo(sun.group.position);
+      const others = placed.slice();
+      if (markBox && id !== selected && !(isCraft(id) && markBox.w > 100 && on(markBox))) others.push(markBox);
+      for (const [d, b] of disks) if (d !== id && !((isCraft(id) || (d === "Sun" && crossing)) && on(b))) others.push(b);
+      for (const [d, m] of markers) if (d !== id) others.push({ x: m.x - MARKER, y: m.y - MARKER, w: 2 * MARKER, h: 2 * MARKER });
+      const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + gap.x && b.x + b.w + gap.x > q.x && b.y < q.y + q.h + gap.y && b.y + b.h + gap.y > q.y);
+      const fits = (b: Box) => b.x >= gap.edge && b.y >= 0 && b.x + b.w <= W - gap.edge && b.y + b.h <= H;
       // Above right, above left, below right, below left; then the same without the value. First
       // only places clear of the day ticks, then any place (backed, below).
       const hh = el.offsetHeight || 16;
@@ -302,9 +305,20 @@ export function LabelUpdater() {
           }
         }
       }
+      // The followed spacecraft always has its name: centred over or under its bracket if there's no room beside it.
+      const centred = !box && isCraft(id) && id === selected;
+      if (centred) {
+        place: for (const w of [full, short]) {
+          for (const b of [true, false]) {
+            const c = { x: Math.max(gap.edge, Math.min(W - gap.edge - w, mx - w / 2)), y: b ? my + gy : my - hh - gy, w, h: hh };
+            if (fits(c) && !hits(c)) { box = c; below = b; isShort = w !== full; break place; }
+          }
+        }
+      }
       const show = !behind && !!box;
       el.style.visibility = show ? "visible" : "hidden";
       el.classList.toggle("is-left", left);
+      el.classList.toggle("is-centred", centred);
       el.classList.toggle("is-below", below);
       el.classList.toggle("is-short", isShort);
       el.classList.toggle("is-selected", id === selected);

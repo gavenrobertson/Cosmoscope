@@ -20,17 +20,17 @@ const UNIT = { imperial: { d: "mi", word: "miles" }, metric: { d: "km", word: "k
 /**
  * Distance as a value, its short unit and the unit in words, from kilometres:
  * ["157.1", "M km", "million kilometres"] or ["97.6", "M mi", "million miles"].
- * One decimal under a billion, two from a billion up.
+ * One decimal under a billion, two from a billion up; or `fine`, three, enough to change from one day to the next.
  */
-export function distParts(km: number, units: Units): [string, string, string] {
+export function distParts(km: number, units: Units, fine = false): [string, string, string] {
   const v = units === "imperial" ? km / KM_PER_MI : km;
   const u = UNIT[units];
   // Rounded before the unit is chosen, so 999.97 million reads 1.00 billion, never 1000.0 million.
   const m = (v / 1e6).toFixed(1);
-  return Number(m) < 1000 ? [m, `M ${u.d}`, `million ${u.word}`] : [(v / 1e9).toFixed(2), `B ${u.d}`, `billion ${u.word}`];
+  return Number(m) < 1000 ? [m, `M ${u.d}`, `million ${u.word}`] : [(v / 1e9).toFixed(fine ? 3 : 2), `B ${u.d}`, `billion ${u.word}`];
 }
 /** The same figure on one line, for the scene labels: "157.1 M km". */
-export const distShort = (km: number, units: Units) => { const [v, u] = distParts(km, units); return `${v} ${u}`; };
+export const distShort = (km: number, units: Units, fine = false) => { const [v, u] = distParts(km, units, fine); return `${v} ${u}`; };
 
 /**
  * Light time as value/unit pairs, rounded down like elapsed time: 8 min 44 s under an hour,

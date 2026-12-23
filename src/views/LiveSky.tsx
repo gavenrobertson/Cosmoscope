@@ -13,9 +13,9 @@ import { ViewControls } from "../ui/ViewControls";
 import { CraftGap, CraftSource, SpacecraftLayer, useCraftGap } from "../ui/SpacecraftLayer";
 import { isCraft, type CraftId } from "../lib/astro";
 import { dayPlain } from "../lib/format";
-import { fetched } from "../lib/spacecraft";
+import { craftState, fetched } from "../lib/spacecraft";
 import { MotionSwitch } from "../ui/MotionSwitch";
-import { useStore } from "../state/store";
+import { displayTime, useStore } from "../state/store";
 import "./live.css";
 
 /** The scene's scale note: bottom-right from 768 px up; on phones, the last paragraph of the Details sheet. */
@@ -24,7 +24,8 @@ const SCALE_NOTE = "Heliocentric, ecliptic plane. Distances on a square-root sca
 /** Home: the live solar system, the clock, the Now Ruler and the selected body. */
 export function LiveSky() {
   const sheet = useSheet();
-  const craft = useStore((s) => isCraft(s.selected));
+  // Horizons is the source only while one of its positions is on screen.
+  const craft = useStore((s) => isCraft(s.selected) && s.crafts === "ready" && craftState(s.selected, displayTime()) === "flying");
   return (
     <>
     {/* Before <main>, so it's the page's banner landmark; placed over the view like the rest (live.css). */}

@@ -49,7 +49,7 @@ export function Clockwork() {
       h.setTime(t);
     }
     const { layers, crafts } = getState(), on = layers.spacecraft && crafts === "ready";
-    if (move ? on : on !== craftsOn.current) {
+    if (on ? move || !craftsOn.current : craftsOn.current) {
       const day = craftDay(t);
       for (const id of CRAFT_IDS) {
         const c = registry.crafts[id];

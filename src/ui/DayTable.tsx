@@ -1,4 +1,4 @@
-import { C_KMS, DAY, distanceKm, type TargetId } from "../lib/astro";
+import { C_KMS, DAY, distanceKm, isCraft, type TargetId } from "../lib/astro";
 import { dayShort, distShort, hms, lightTimeParts } from "../lib/format";
 import { glideTo, stopGlide } from "../state/glide";
 import { LIMIT, displayTime, getState, useStore } from "../state/store";
@@ -42,7 +42,7 @@ export function DayTable({ id }: { id: TargetId }) {
                   {dayShort(date)}<span className="visually-hidden"> {date.getUTCFullYear()}{day === today && ", today"}</span>
                 </button>
               </th>
-              <td>{distShort(km, units)}</td>
+              <td>{distShort(km, units, isCraft(id))}</td>
               <td>{lightTimeParts(km / C_KMS).map((p) => p.join(" ")).join(" ")}</td>
             </tr>
           ))}

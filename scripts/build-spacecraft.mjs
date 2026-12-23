@@ -20,7 +20,7 @@ const CRAFT = {
   "New Horizons": [-98, 1],
   "Lucy": [-49, 1 / 4],
   "Parker Solar Probe": [-96, 1 / 12],
-  "Psyche": [-255, 1 / 4],
+  "Psyche": [-255, 1 / 12], // it swings past Mars, 2026-05-15
   "Juice": [-28, 1 / 12],
   "Europa Clipper": [-159, 1 / 12],
 };
