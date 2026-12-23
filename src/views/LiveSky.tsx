@@ -10,6 +10,10 @@ import { PhotoGrid } from "../ui/Photos";
 import { DayTable } from "../ui/DayTable";
 import { Placeholder } from "../ui/Placeholder";
 import { ViewControls } from "../ui/ViewControls";
+import { CraftGap, CraftSource, SpacecraftLayer, useCraftGap } from "../ui/SpacecraftLayer";
+import { isCraft, type CraftId } from "../lib/astro";
+import { dayPlain } from "../lib/format";
+import { fetched } from "../lib/spacecraft";
 import { MotionSwitch } from "../ui/MotionSwitch";
 import { useStore } from "../state/store";
 import "./live.css";
@@ -20,10 +24,11 @@ const SCALE_NOTE = "Heliocentric, ecliptic plane. Distances on a square-root sca
 /** Home: the live solar system, the clock, the Now Ruler and the selected body. */
 export function LiveSky() {
   const sheet = useSheet();
+  const craft = useStore((s) => isCraft(s.selected));
   return (
     <>
     {/* Before <main>, so it's the page's banner landmark; placed over the view like the rest (live.css). */}
-    <Masthead source="astronomy-engine" />
+    <Masthead source={craft ? "JPL Horizons" : "astronomy-engine"} />
     <main className="live">
       {/* Focused when the view changes (src/App.tsx). Copy: the Home headline in docs/copy.md, once written. */}
       <h1 className="visually-hidden" id="page-title" tabIndex={-1}>Cosmoscope</h1>
@@ -38,7 +43,7 @@ export function LiveSky() {
       {sheet === "layers" && (
         <Sheet title="Layers">
           <MotionSwitch />
-          <Placeholder name="Spacecraft" note="Toggle: Voyager 1 & 2, Parker, JWST, Mars orbiters at JPL Horizons positions" />
+          <SpacecraftLayer />
           <Placeholder name="Light delay" note="Toggle: pulse from the selected body to Earth at true relative speed" />
         </Sheet>
       )}
@@ -55,11 +60,26 @@ function DetailsSheet() {
   return (
     <Sheet title={selected} kicker="Details">
       {/* At every width: the rail shows only the readouts (docs/plans/rail-redesign.md). */}
-      <Headline id={selected} />
-      <PhotoGrid key={selected} id={selected} />
-      <DayTable id={selected} />
+      {isCraft(selected) ? <CraftDetails id={selected} /> : (
+        <>
+          <Headline id={selected} />
+          <PhotoGrid key={selected} id={selected} />
+          <DayTable id={selected} />
+        </>
+      )}
       <p className="sheet-text sheet-scale-note">{SCALE_NOTE}</p>
     </Sheet>
+  );
+}
+
+function CraftDetails({ id }: { id: CraftId }) {
+  const gap = useCraftGap(id);
+  return (
+    <>
+      {gap === null ? <Headline id={id} /> : <CraftGap text={gap} />}
+      <CraftSource id={id} />
+      <DayTable id={id} />
+    </>
   );
 }
 
@@ -87,12 +107,14 @@ function Credits() {
 
 /** Shared with the Mars view, which leaves the sky's scale out: nothing on that view is drawn to it. */
 export function AboutSheet({ sky = false }: { sky?: boolean }) {
+  const crafts = useStore((s) => sky && s.layers.spacecraft && s.crafts === "ready");
   return (
     <Sheet title="About">
       <p className="sheet-text about-lead">A real-time 3D solar system explorer. Everything is where it is right now.</p>
       <section className="sheet-section" aria-labelledby="about-positions">
         <h3 className="label-mono" id="about-positions">Positions</h3>
         <p className="sheet-text">Computed in your browser for the second on the clock, with <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>. Each planet also faces the way it really does, except Venus, whose map is its clouds, and Jupiter and Saturn, whose maps are mosaics, so their storms aren&rsquo;t at their real longitudes.</p>
+        {crafts && fetched && <p className="sheet-text">Spacecraft follow their paths from <a href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a>, fetched {dayPlain(fetched)}.</p>}
       </section>
       {sky && (
         <section className="sheet-section" aria-labelledby="about-scale">

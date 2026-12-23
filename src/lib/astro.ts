@@ -1,6 +1,7 @@
 // Planet and Sun positions from astronomy-engine (VSOP87, arcsecond-level; no network).
-// Spacecraft positions will come from JPL Horizons through the Worker.
+// Spacecraft positions come from JPL Horizons (src/lib/spacecraft.ts).
 import * as A from "astronomy-engine";
+import { CRAFT_IDS, craftDay, craftKm, isCraft, type CraftId } from "./spacecraft";
 
 export const AU_KM = 149597870.7;
 export const C_KMS = 299792.458;
@@ -8,6 +9,10 @@ const EQJ_ECL = A.Rotation_EQJ_ECL();
 export const DAY = 86400000;
 
 export type BodyId = "Sun" | "Mercury" | "Venus" | "Earth" | "Mars" | "Jupiter" | "Saturn" | "Uranus" | "Neptune";
+
+/** Anything the visitor can pick and fly to. */
+export type TargetId = BodyId | CraftId;
+export { CRAFT_IDS, isCraft, type CraftId };
 
 export interface BodyDef { id: BodyId; period: number; radius: number }
 
@@ -24,9 +29,11 @@ export const BODIES: BodyDef[] = [
   { id: "Neptune", period: 60190, radius: 0.39 },
 ];
 export const BODY_IDS = BODIES.map((b) => b.id);
-/** A body name from a hand-typed link, matched without regard to case ("saturn" finds Saturn). */
-export const bodyIdFrom = (s: string | null): BodyId | undefined =>
-  s === null ? undefined : BODY_IDS.find((b) => b.toLowerCase() === s.toLowerCase());
+/** The name in a link: planets as they are ("Saturn"), spacecraft with hyphens ("voyager-1"). */
+export const linkName = (id: TargetId) => (isCraft(id) ? id.toLowerCase().replaceAll(" ", "-") : id);
+/** A name from a hand-typed link, matched without regard to case ("saturn" finds Saturn). */
+export const idFromLink = (s: string | null): TargetId | undefined =>
+  s === null ? undefined : [...BODY_IDS, ...CRAFT_IDS].find((b) => linkName(b).toLowerCase() === s.toLowerCase());
 
 /** Square-root distance scale so Mercury and Neptune fit on one phone screen. */
 export const SCALE = 10;
@@ -41,21 +48,52 @@ export function scenePos(id: BodyId, date: Date): [number, number, number] {
   return [v.x * k, v.z * k, -v.y * k];
 }
 
+/** Heliocentric ecliptic km to scene units, on the same scale. */
+export function kmToScene([x, y, z]: readonly [number, number, number], out: [number, number, number] = [0, 0, 0]) {
+  const r = Math.hypot(x, y, z), k = sceneRadius(r / AU_KM) / r;
+  out[0] = x * k; out[1] = z * k; out[2] = -y * k;
+  return out;
+}
+
 export interface Readout { au: number; km: number; lightSec: number; rateKms: number; fromSun: boolean }
 
-const distanceAu = (id: BodyId, date: Date) => {
+const planetAu = (id: BodyId, date: Date) => {
   const v = A.GeoVector(id === "Earth" ? A.Body.Sun : (id as A.Body), date, true);
   return Math.hypot(v.x, v.y, v.z);
 };
-/** Distance from Earth (from the Sun, for Earth). */
-export const distanceKm = (id: BodyId, date: Date) => distanceAu(id, date) * AU_KM;
+/** From Earth now to where the craft was when it sent what arrives now, as GeoVector does for the planets. Null outside its path. */
+function craftAu(id: CraftId, date: Date) {
+  const e = A.RotateVector(EQJ_ECL, A.HelioVector(A.Body.Earth, date)), now = craftDay(date);
+  const from = (day: number) => {
+    const p = craftKm(id, day);
+    return p && Math.hypot(p[0] - e.x * AU_KM, p[1] - e.y * AU_KM, p[2] - e.z * AU_KM);
+  };
+  let km = from(now);
+  // Just after launch the signal can have left before the path begins: the plain distance stands.
+  for (let i = 0; km !== null && i < 3; i++) km = from(now - km / C_KMS / 86400) ?? km;
+  return km === null ? null : km / AU_KM;
+}
+const distanceAu = (id: TargetId, date: Date) => (isCraft(id) ? craftAu(id, date) : planetAu(id, date));
+
+/** Distance from Earth (from the Sun, for Earth). Null for a spacecraft outside its path. */
+export function distanceKm(id: BodyId, date: Date): number;
+export function distanceKm(id: TargetId, date: Date): number | null;
+export function distanceKm(id: TargetId, date: Date) {
+  const au = distanceAu(id, date);
+  return au === null ? null : au * AU_KM;
+}
 
 /** That distance, with its light time and range rate. */
-export function readout(id: BodyId, date: Date): Readout {
+export function readout(id: BodyId, date: Date): Readout;
+export function readout(id: TargetId, date: Date): Readout | null;
+export function readout(id: TargetId, date: Date): Readout | null {
   const au = distanceAu(id, date);
-  const later = distanceAu(id, new Date(date.getTime() + 60000));
+  if (au === null) return null;
+  // The rate over the next minute, or in the last minute of a spacecraft's path, the one before.
+  const next = distanceAu(id, new Date(date.getTime() + 60000));
+  const rate = next !== null ? next - au : au - (distanceAu(id, new Date(date.getTime() - 60000)) ?? au);
   const km = au * AU_KM;
-  return { au, km, lightSec: km / C_KMS, rateKms: ((later - au) * AU_KM) / 60, fromSun: id === "Earth" };
+  return { au, km, lightSec: km / C_KMS, rateKms: (rate * AU_KM) / 60, fromSun: id === "Earth" };
 }
 
 /** Greenwich apparent sidereal time, in hours. */

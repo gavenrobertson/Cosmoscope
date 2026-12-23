@@ -39,6 +39,7 @@
 .rail > .rail-kicker { grid-column: 1; align-self: baseline; }
 .rail > .units { grid-column: 2; align-self: baseline; justify-self: end; }
 .body-name { font: 500 52px/1 var(--font-display); text-transform: uppercase; letter-spacing: 0.06em; }
+.body-name.is-craft { font-size: 32px; line-height: 52px; } /* up to three words, on a planet's line, so the readouts stay put */
 /* Photos: square, cropped to fill, a hairline round each; no zoom on hover. The frame holds the space as they load. */
 .photo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .photo-frame { display: block; width: 100%; aspect-ratio: 1; background: var(--bg); border: 1px solid var(--line); }
@@ -123,6 +124,7 @@
      size and the ledger rows tighten, so the three readouts show whole and the fold falls under them. */
   .rail > .rail-kicker { display: none; }
   .rail > .body-name { grid-column: 1; grid-row: 1; align-self: baseline; font-size: 32px; }
+  .rail > .body-name.is-craft { font-size: 20px; line-height: 32px; } /* Parker Solar Probe beside MI · KM, on one line */
   .rail > .units { grid-row: 1; }
   .rail .readouts > div { padding: var(--space-1) 0; }
 }
@@ -263,15 +265,30 @@
 /* On phones and in windows under 660 px tall the scene has no room for the scale note, so the Details sheet ends with it. */
 @media (min-width: 768px) and (min-height: 660px) { .sheet-scale-note { display: none; } }
 
-/* The Motion switch, first in the Layers sheet: Sound's pattern, the state in the words and in ink when on. */
-.motion-switch { display: grid; justify-items: start; gap: var(--space-2); }
-.motion-btn { padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); color: var(--ink-soft); }
-.motion-btn[aria-pressed="true"] { color: var(--ink); }
-.motion-btn[aria-disabled="true"] { cursor: default; }
-/* The standard ring, round the words: round the hit area it crossed the Spacecraft row's top line. */
-.motion-btn:focus-visible { outline: none; }
-.motion-btn:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
-@media (hover: hover) { .motion-btn:not([aria-disabled="true"]):hover { color: var(--ink); } }
+/* The Layers sheet's switches, Motion first, then Spacecraft: Sound's pattern, the state in the words and in ink when on. */
+.switch { display: grid; justify-items: start; gap: var(--space-2); }
+.switch-btn { padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); color: var(--ink-soft); }
+.switch-btn[aria-pressed="true"] { color: var(--ink); }
+.switch-btn[aria-disabled="true"] { cursor: default; }
+/* The standard ring, round the words: round the hit area it crossed the next row's top line. */
+.switch-btn:focus-visible { outline: none; }
+.switch-btn:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (hover: hover) { .switch-btn:not([aria-disabled="true"]):hover { color: var(--ink); } }
+/* Spacecraft: a ruled section, its switch, then a row per craft like the readouts' ledger; a row flies there. */
+.craft-layer { display: grid; gap: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.craft-list { max-width: 480px; border-top: 1px solid var(--line); }
+.craft-list li { border-bottom: 1px solid var(--line); }
+.craft-list button {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); width: 100%; padding-block: var(--space-3); text-align: left;
+  font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft);
+}
+.craft-dist { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.craft-list button[aria-current] { color: var(--ink); }
+.craft-list button[aria-current] .craft-name { text-decoration: underline; text-underline-offset: 3px; }
+.craft-list button:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .craft-list button:hover { color: var(--ink); } }
+/* In the rail, while a spacecraft isn't in the scene: between the readouts' rules. */
+.craft-gap { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-3) 0; border-block: 1px solid var(--line); }
 .sheet-body a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 @media (hover: hover) { .sheet-body a:hover { text-decoration-color: var(--ink); } }
 
@@ -297,6 +314,7 @@
   .readout-val { font-size: 20px; }
   .body-list { border-top: 0; padding-top: 0; } /* the readouts' bottom rule is 8 px above it */
   .body-name { font-size: 32px; }
+  .body-name.is-craft { font-size: 26px; line-height: 32px; } /* Parker Solar Probe beside Details, on one line */
   .rail .photo-row { display: none; }
   .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
   .clock[data-backing]::after { border-bottom-width: 0; } /* the ruler's top line is its edge */
@@ -345,6 +363,13 @@
   /* The fold cue: while more of the rail is below the fold (BodyRail sets is-folded), the band's line is in
      --ink-soft, so a scroll box with no visible scrollbar (touch, overlay scrollbars) doesn't read as complete. */
   .rail[data-backing].is-folded { border-bottom-color: var(--ink-soft); }
+}
+/* A spacecraft's name on the narrowest phones: still on the name's line; in the short form, where MI · KM shares it, on two half-height ones. */
+@media (max-width: 359px) {
+  .body-name.is-craft { font-size: 20px; }
+}
+@media (max-width: 359px) and (max-height: 640px) {
+  .body-name.is-craft { font-size: 16px; line-height: 16px; min-height: 32px; }
 }
 /* 268 px tall or less (320 x 256: 1280 x 1024 at 400 %) the band is under 38 px, too short for the 32 px name: it
    drops to the kicker's size, so the name's line shows whole and the fold falls under it, above the readouts' labels. */

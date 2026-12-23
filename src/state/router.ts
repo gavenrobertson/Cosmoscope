@@ -1,6 +1,6 @@
-// Minimal path router: "/" is the live sky, "/mars" the Mars surface. Query: ?body=Mars.
+// Minimal path router: "/" is the live sky, "/mars" the Mars surface. Query: ?body=Mars, ?body=voyager-1.
 import type { MouseEvent } from "react";
-import { bodyIdFrom } from "../lib/astro";
+import { idFromLink, linkName } from "../lib/astro";
 import { getState, selectBody, setState } from "./store";
 import type { View } from "./store";
 
@@ -29,8 +29,8 @@ export function initRouter() {
   if (body !== null) {
     // Links are typed by hand: ?body=saturn finds Saturn and the URL is rewritten to the canonical name;
     // an unknown name is dropped from the URL rather than left there doing nothing.
-    const id = bodyIdFrom(body);
-    if (id) { selectBody(id, true, true); params.set("body", id); } else params.delete("body");
+    const id = idFromLink(body);
+    if (id) { selectBody(id, true, true); params.set("body", linkName(id)); } else params.delete("body");
     const q = params.toString();
     history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
   }
@@ -41,7 +41,7 @@ export function initRouter() {
     if (s.selected === last || s.view !== "sky") return;
     last = s.selected;
     const p = new URLSearchParams(location.search);
-    p.set("body", s.selected);
+    p.set("body", linkName(s.selected));
     history.replaceState(null, "", `${location.pathname}?${p}`);
   };
   return sync;

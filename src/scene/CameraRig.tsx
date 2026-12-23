@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { BODIES, DAY, scenePos, type BodyId } from "../lib/astro";
+import { BODIES, CRAFT_IDS, DAY, isCraft, scenePos, type BodyId, type TargetId } from "../lib/astro";
 import { cssMs } from "../lib/duration";
 import { tokenNumber } from "../lib/oklch";
 import { arrival as wayIn, inbound, settle } from "../state/arrival";
@@ -11,7 +11,7 @@ import { exposure } from "./exposure";
 import { divePath, drift, easeInOut, turnPath, zoomPath } from "./flight";
 import { LOOKS } from "./looks";
 import { motion } from "./motion";
-import { registry } from "./registry";
+import { registry, spotOf } from "./registry";
 import { sharpDistance } from "./textures";
 
 const PHASE = 50 * THREE.MathUtils.DEG2RAD;
@@ -36,6 +36,16 @@ function arrival(bodyPos: THREE.Vector3, from: THREE.Vector3, ringPole: THREE.Ve
   return dir;
 }
 
+/**
+ * Where the camera stops at a spacecraft: just past it, looking back at the Sun, with north up, and tilt
+ * radians above the line from the Sun, so the Sun and the planets show over it.
+ */
+function pastCraft(spot: THREE.Vector3, tilt: number) {
+  const out = spot.clone().normalize();
+  const north = new THREE.Vector3(0, 1, 0).addScaledVector(out, -out.y).normalize();
+  return out.multiplyScalar(Math.cos(tilt)).addScaledVector(north, Math.sin(tilt));
+}
+
 /** A view shift: how far the scene's centre moves, as fractions of the canvas (x left, y up). */
 interface Shift { x: number; y: number }
 
@@ -51,6 +61,10 @@ interface Flight {
   from: Shift; to: Shift;
 }
 const HURRY = 7;
+/** How far past a spacecraft the camera stops: this share of its distance from the Sun, and never inside a planet it's passing. */
+const CRAFT_BACK = 0.3, CRAFT_NEAR = 3;
+/** How far above it the Sun shows, and the largest the Sun's radius may look, as shares of the free band's height. */
+const SUN_OVER = 0.3, SUN_SIZE = 0.16;
 /**
  * The flight in: this far out to begin with, almost level with the orbits, and a turn before the overview's
  * angle that puts the centre of the Milky Way (ecliptic longitude 267°) in view beside the Sun, where it is.
@@ -175,33 +189,36 @@ const centre = (box: Rect, b: Rect, width: number, height: number): Shift => ({
   x: (box.x0 + box.x1 - b.x0 - b.x1) / 2 / width,
   y: (box.y0 + box.y1 - b.y0 - b.y1) / 2 / height,
 });
+/** What the overview was framed round, and from how far. */
+interface Home { dist: number; pts: THREE.Vector3[] }
 /**
- * The overview's distance: Neptune's orbit fits the free band, --space-4 clear of its edges. Where
+ * The overview's distance: Neptune's orbit fits the free band, --space-4 clear of its edges, and with the
+ * Spacecraft layer on, every spacecraft too (crafts). Where
  * that leaves Mars's orbit under --space-7 across (phones, short landscape windows), Mercury to Mars
  * merge into one blob around the Sun, so it fits Saturn's orbit instead and Uranus and Neptune may
- * sit outside the band. Null if the band can't be measured or is too short.
+ * sit outside the band, spacecraft or not. Null if the band can't be measured or is too short.
  */
-function overviewFit(fov: number, width: number, height: number): { dist: number; reach: BodyId } | null {
+function overviewFit(fov: number, width: number, height: number, crafts: THREE.Vector3[]): Home | null {
   const b = freeBand(width, height);
   const m = tokenNumber("--space-4");
   if (!b || b.x1 - b.x0 <= 2 * m) return null;
-  const fit = (reach: BodyId) => {
-    const pts = orbitOf(reach);
+  const fit = (pts: THREE.Vector3[]): Home => {
     let lo = 1, hi = 1e4; // the box shrinks as the camera backs off: bisect for the closest fit
     for (let i = 0; i < 40; i++) {
       const mid = Math.sqrt(lo * hi), box = screenBox(pts, mid, fov, width, height);
       if (box.x1 - box.x0 <= b.x1 - b.x0 - 2 * m && box.y1 - box.y0 <= b.y1 - b.y0 - 2 * m) hi = mid;
       else lo = mid;
     }
-    return { dist: hi, reach };
+    return { dist: hi, pts };
   };
-  const all = fit("Neptune"), mars = screenBox(orbitOf("Mars"), all.dist, fov, width, height);
-  return mars.x1 - mars.x0 >= tokenNumber("--space-7") ? all : fit("Saturn");
+  if (crafts.length) return fit([...orbitOf("Neptune"), ...crafts]);
+  const all = fit(orbitOf("Neptune")), mars = screenBox(orbitOf("Mars"), all.dist, fov, width, height);
+  return mars.x1 - mars.x0 >= tokenNumber("--space-7") ? all : fit(orbitOf("Saturn"));
 }
-/** The overview's view shift: its orbits, out to the one it was fitted to, centred in the free band. */
-function overviewShift(home: { dist: number; reach: BodyId }, fov: number, width: number, height: number): Shift | null {
+/** The overview's view shift: what it was fitted to, centred in the free band. */
+function overviewShift(home: Home, fov: number, width: number, height: number): Shift | null {
   const b = freeBand(width, height);
-  return b && centre(screenBox(orbitOf(home.reach), home.dist, fov, width, height), b, width, height);
+  return b && centre(screenBox(home.pts, home.dist, fov, width, height), b, width, height);
 }
 
 /** Home framing, flights to the selected body, following it through time, and the view offset. */
@@ -219,7 +236,9 @@ export function CameraRig() {
 
   const shift = useRef<Shift>({ x: 0, y: 0 });
   // How the overview was framed (overviewFit), null if it fell back to the tokens.
-  const homeFit = useRef<{ dist: number; reach: BodyId } | null>(null);
+  const homeFit = useRef<Home | null>(null);
+  // Whether the overview takes the spacecraft in: the layer is on and their paths are here.
+  const withCrafts = useRef(false);
   // Where the overview put the camera, until a flight leaves it.
   const homeAt = useRef<THREE.Vector3 | null>(null);
 
@@ -271,7 +290,7 @@ export function CameraRig() {
     // the new size: narrowing a desktop window to a phone's otherwise left it under the rail and the clock.
     // It eases there like a flight, from where it is, keeping the angle it's seen from. Zoomed in or out, it stays.
     const id = getState().selected;
-    if (!f && following.current && controls && registry.bodies[id]) {
+    if (!f && following.current && controls && spotOf(id)) {
       const now = camera.position.distanceTo(controls.target), d = followDist(id);
       if (Math.abs(now - flyDist.current) < 0.01 * flyDist.current && Math.abs(d - now) > 0.01 * now) {
         flyDist.current = d;
@@ -292,7 +311,15 @@ export function CameraRig() {
   }, [camera, size.width, size.height]);
 
   /** How far from a followed body the camera frames it, for the canvas as it is now. */
-  function followDist(id: BodyId) {
+  function followDist(id: TargetId) {
+    if (isCraft(id)) {
+      // A spacecraft is a marker of one size from anywhere, so this sets how much of the system shows past it.
+      const spot = spotOf(id);
+      if (!spot) return Infinity;
+      // The Sun's size from its definition: from a link, the paths can be here before the bodies are.
+      const r = spot.length(), sun = BODIES[0].radius;
+      return Math.max(CRAFT_NEAR, r * CRAFT_BACK, sun / Math.sin(bandAngle(SUN_SIZE)) - r);
+    }
     const sel = registry.bodies[id];
     if (!sel) return Infinity;
     const aspect = size.width / size.height, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -309,6 +336,15 @@ export function CameraRig() {
     const frame = 2 * (2 * tokenNumber("--space-1") + 2);
     const tall = extent / (0.8 * tan * (Math.max(1, band(size.width, size.height).height - frame) / size.height));
     return Math.max((sel.radius * (sel.hasRing ? 7 : 5) + 0.5) / fit, across, tall);
+  }
+
+  /** The angle a share of the free band's height takes up, from the middle of the view. */
+  const bandAngle = (share: number) =>
+    Math.atan(((share * band(size.width, size.height).height) / (size.height / 2)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  /** The tilt at a spacecraft (pastCraft) that puts the Sun SUN_OVER above it: the triangle of the Sun, the craft and the camera. */
+  function tiltOver(spot: THREE.Vector3, dist: number) {
+    const a = bandAngle(SUN_OVER);
+    return a + Math.asin(Math.min(1, (dist / spot.length()) * Math.sin(a)));
   }
 
   function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600)) {
@@ -337,8 +373,8 @@ export function CameraRig() {
   function land() {
     const f = flight.current;
     if (!f || !controls) return;
-    const sel = registry.bodies[getState().selected];
-    controls.target.copy(f.follow && sel ? sel.group.position : f.toT);
+    const spot = spotOf(getState().selected);
+    controls.target.copy(f.follow && spot ? spot : f.toT);
     camera.position.copy(f.toP);
     offset(f.to);
     flight.current = null;
@@ -352,7 +388,8 @@ export function CameraRig() {
 
   /** The overview: the whole system in the free band; the --scene-frame token if the band is too short. */
   function home(instant: boolean, dur?: number) {
-    const fit = overviewFit(camera.fov, size.width, size.height);
+    const crafts = withCrafts.current ? CRAFT_IDS.flatMap((id) => spotOf(id)?.clone() ?? []) : [];
+    const fit = overviewFit(camera.fov, size.width, size.height, crafts);
     let dist = fit?.dist;
     if (!dist) {
       const R = tokenNumber("--scene-frame", 25);
@@ -393,9 +430,12 @@ export function CameraRig() {
     if (motion.reduced) land();
     freeBand(size.width, size.height); // keeps the focus frame's edges current (cached between layout changes)
     const s = getState();
-    const sel = registry.bodies[s.selected];
-    // Wait until the body is on its orbit: the arrival direction depends on where the Sun is from it.
-    const placed = sel && (s.selected === "Sun" || sel.group.position.lengthSq() > 0);
+    const sel = isCraft(s.selected) ? undefined : registry.bodies[s.selected], spot = spotOf(s.selected);
+    // Wait until the body is on its orbit: the arrival direction depends on where the Sun is from it. A
+    // spacecraft's flight waits for its path, and for the clock to reach a day it's on it.
+    const placed = spot && (s.selected === "Sun" || spot.lengthSq() > 0);
+    const wide = s.layers.spacecraft && s.crafts === "ready", widened = wide !== withCrafts.current;
+    withCrafts.current = wide;
     // OrbitControls aimed the camera earlier this frame; anything below that moves it re-aims at the end.
     let moved = false;
     if (s.flight.id !== lastFlight.current && placed) {
@@ -406,12 +446,17 @@ export function CameraRig() {
       // page's own opening view: a body picked before the scene was ready is a later flight, so it's flown to.
       if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
       else {
-        const dir = arrival(sel.group.position, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null);
         const dist = followDist(s.selected);
+        const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : pastCraft(spot, tiltOver(spot, dist));
         flyDist.current = dist;
-        start(sel.group.position.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
+        start(spot.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
       }
     }
+    // A link to a spacecraft whose path isn't here yet, or whose time isn't: the overview until then.
+    else if (lastFlight.current === -1 && !homeAt.current && isCraft(s.selected)) { moved = true; home(true); }
+    // The Spacecraft switch: the overview draws back to take them all in, or closes in again. Someone following
+    // a planet stays with it.
+    else if (widened && !following.current && !flight.current?.inbound && (homeAt.current || flight.current || homeFit.current)) { moved = true; home(false); }
     if (wayIn().phase === "arriving" && inbound.k === 0 && !flight.current) flyIn();
     // A body picked near the end of the flight in replaces it: what it was drawing still finishes.
     if (inbound.k < 1 && !flight.current?.inbound) {
@@ -419,7 +464,8 @@ export function CameraRig() {
       if (wayIn().phase === "arriving") settle();
     }
     // Closest zoom: where the loaded map still gives a texel per pixel (never inside the air, never past the fly-in distance).
-    if (following.current && sel) {
+    if (following.current && !sel) controls.minDistance = 1.2;
+    else if (following.current && sel) {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
     } else {
@@ -444,7 +490,7 @@ export function CameraRig() {
       if (f.hurry) f.rate += (HURRY - f.rate) * Math.min(1, dt / 200);
       f.k = Math.min(1, f.k + (dt * f.rate) / f.dur);
       const e = f.inbound ? drift(f.k) : easeInOut(f.k), [along, direct] = f.zoom(e), dist = f.dive ? f.dive(f.k) : direct;
-      controls.target.lerpVectors(f.fromT, f.follow && sel ? sel.group.position : f.toT, along);
+      controls.target.lerpVectors(f.fromT, f.follow && spot ? spot : f.toT, along);
       f.turn(e, dist, camera.position).add(controls.target);
       if (f.from.x !== f.to.x || f.from.y !== f.to.y) offset({ x: THREE.MathUtils.lerp(f.from.x, f.to.x, e), y: THREE.MathUtils.lerp(f.from.y, f.to.y, e) });
       if (f.inbound) {
@@ -452,15 +498,15 @@ export function CameraRig() {
         if (inbound.k >= UI_AT && wayIn().phase === "arriving") settle();
       }
       if (f.k >= 1) flight.current = null;
-    } else if (following.current && sel) {
+    } else if (following.current && spot) {
       moved = true;
       // Keep the selected body centered while time moves.
-      const delta = sel.group.position.clone().sub(controls.target);
+      const delta = spot.clone().sub(controls.target);
       controls.target.add(delta);
       camera.position.add(delta);
       // ...and keep the view's angle to the Sun, so scrubbing the ruler shows seasons and
       // spin under the same light instead of swinging to the night side.
-      const sunNow = sel.group.position.clone().negate().normalize();
+      const sunNow = spot.clone().negate().normalize();
       if (lastSun.current && lastSun.current.distanceToSquared(sunNow) > 1e-12) {
         turn.setFromUnitVectors(lastSun.current, sunNow);
         camera.position.sub(controls.target).applyQuaternion(turn).add(controls.target);

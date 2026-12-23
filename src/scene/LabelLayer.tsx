@@ -1,13 +1,15 @@
-import { BODIES } from "../lib/astro";
+import { BODIES, CRAFT_IDS } from "../lib/astro";
 import { registry } from "./registry";
 
-/** DOM layer for planet labels and the selection bracket; LabelUpdater positions them. */
+/** DOM layer for the labels, the spacecraft markers and the selection bracket; LabelUpdater positions them. */
 export function LabelLayer() {
   return (
     <div className="labels" aria-hidden="true">
-      {BODIES.map((b) => (
-        <div key={b.id} className="label" data-backing ref={(el) => { if (el) registry.labels[b.id] = el; }}>
-          <span className="label-name">{b.id}</span>
+      {/* The markers first, so a label's panel covers one rather than the reverse. */}
+      {CRAFT_IDS.map((id) => <i key={id} className="craft-marker" ref={(el) => { registry.crafts[id].marker = el; }} />)}
+      {[...BODIES.map((b) => b.id), ...CRAFT_IDS].map((id) => (
+        <div key={id} className="label" data-backing ref={(el) => { if (el) registry.labels[id] = el; }}>
+          <span className="label-name">{id}</span>
           <span className="label-val" />
         </div>
       ))}

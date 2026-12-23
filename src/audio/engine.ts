@@ -1,7 +1,7 @@
 // Plays the selected body's sound loop, crossfading as the selection changes, with a whoosh on
 // each fly-in. Silent until the visitor turns sound on; browsers allow audio only after a gesture,
 // so a remembered "on" waits for the first click, tap or key press of the visit.
-import type { BodyId } from "../lib/astro";
+import { isCraft, type BodyId, type TargetId } from "../lib/astro";
 import { getState, setState, subscribe } from "../state/store";
 import { renderBody, renderWhoosh } from "./recipes";
 
@@ -12,7 +12,7 @@ const LEVEL = 0.5;
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let current: { id: BodyId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
-let playing: BodyId | null = null;
+let playing: TargetId | null = null;
 const loops = new Map<BodyId, Promise<AudioBuffer>>();
 let whoosh: Promise<AudioBuffer> | null = null;
 
@@ -33,7 +33,7 @@ const loopFor = (id: BodyId) => {
   return loops.get(id)!;
 };
 
-async function play(id: BodyId, withWhoosh: boolean) {
+async function play(id: TargetId, withWhoosh: boolean) {
   const c = ensureContext();
   playing = id;
   if (withWhoosh) {
@@ -43,6 +43,8 @@ async function play(id: BodyId, withWhoosh: boolean) {
       const s = c.createBufferSource(); s.buffer = buf; s.connect(master); s.start();
     }, () => { /* no whoosh this flight; the next one retries */ });
   }
+  // A spacecraft has no sound of its own: the whoosh, then quiet.
+  if (isCraft(id)) { stopCurrent(c.currentTime); return; }
   let buf: AudioBuffer;
   try { buf = await loopFor(id); } catch (e) {
     if (playing === id) playing = null; // silent this time; selecting it again retries

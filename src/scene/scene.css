@@ -85,6 +85,9 @@
 .label-val.is-plain::before { content: "· "; }
 .label-val.is-plain::after { content: none; }
 
+/* A spacecraft: a square, the same size from anywhere, so it never passes for a planet. */
+.craft-marker { position: absolute; top: 0; left: 0; width: 6px; height: 6px; background: var(--ink); visibility: hidden; }
+
 /* Selection: corner brackets in --ink (amber is reserved for now). */
 .mark { position: absolute; top: 0; left: 0; pointer-events: none; visibility: hidden; }
 .mark i { position: absolute; width: 7px; height: 7px; border: 0 solid var(--ink); }

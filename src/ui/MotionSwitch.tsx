@@ -11,10 +11,10 @@ export function MotionSwitch() {
   const state = useMotion();
   const system = state === "system";
   return (
-    <div className="motion-switch">
+    <div className="switch">
       <button
         type="button"
-        className="motion-btn label-mono"
+        className="switch-btn label-mono"
         aria-pressed={state === "on"}
         aria-disabled={system || undefined}
         aria-describedby={system ? "motion-system" : undefined}

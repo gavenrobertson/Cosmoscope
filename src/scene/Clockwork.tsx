@@ -1,14 +1,18 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BODIES, scenePos } from "../lib/astro";
-import { displayTime, subscribe } from "../state/store";
+import { BODIES, CRAFT_IDS, kmToScene, scenePos } from "../lib/astro";
+import { craftDay, craftKm } from "../lib/spacecraft";
+import { displayTime, getState, subscribe } from "../state/store";
 import { registry } from "./registry";
 import { tickMotion } from "./motion";
 
-/** Moves every body to its position for the displayed time. Runs before anything else each frame. */
+const at: [number, number, number] = [0, 0, 0];
+
+/** Moves every body and spacecraft to its position for the displayed time. Runs before anything else each frame. */
 export function Clockwork() {
   const last = useRef(-Infinity);
   const placed = useRef(new WeakSet<object>());
+  const craftsOn = useRef(false);
   const demand = useThree((s) => s.frameloop === "demand");
   const invalidate = useThree((s) => s.invalidate);
 
@@ -44,6 +48,16 @@ export function Clockwork() {
       }
       h.setTime(t);
     }
+    const { layers, crafts } = getState(), on = layers.spacecraft && crafts === "ready";
+    if (move ? on : on !== craftsOn.current) {
+      const day = craftDay(t);
+      for (const id of CRAFT_IDS) {
+        const c = registry.crafts[id];
+        c.flying = on && !!craftKm(id, day, at);
+        if (c.flying) c.position.set(...kmToScene(at, at));
+      }
+    }
+    craftsOn.current = on;
   }, -2);
   return null;
 }

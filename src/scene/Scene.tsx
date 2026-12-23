@@ -2,16 +2,17 @@ import { Component, Suspense, useLayoutEffect, useRef, type ReactNode } from "re
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { BODIES } from "../lib/astro";
+import { BODY_IDS, CRAFT_IDS, isCraft, type TargetId } from "../lib/astro";
 import { selectBody, useStore } from "../state/store";
 import { Bodies, DetailDirector } from "./Body";
 import { Sky } from "./Sky";
 import { Orbits } from "./Orbits";
+import { SpacecraftPaths } from "./Spacecraft";
 import { Clockwork } from "./Clockwork";
 import { CameraRig } from "./CameraRig";
 import { Effects } from "./Effects";
 import { LabelUpdater } from "./LabelUpdater";
-import { registry } from "./registry";
+import { registry, spotOf } from "./registry";
 import { arrival, holdScene, inbound, useArrival } from "../state/arrival";
 import { exposure, reveal, sceneReady } from "./exposure";
 import { useMotion } from "./motion";
@@ -29,7 +30,7 @@ class Contain extends Component<{ children: ReactNode }, { failed: boolean }> {
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-/** The full-bleed live solar system. Tap a body (within 32 px) to fly to it. */
+/** The full-bleed live solar system. Tap a body or a spacecraft (within 32 px) to fly to it. */
 export function Scene() {
   const down = useRef<{ x: number; y: number } | null>(null);
   const selected = useStore((s) => s.selected);
@@ -58,14 +59,14 @@ export function Scene() {
     if (!start || !cam || !host || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
     const r = host.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    let best = null as null | (typeof BODIES)[number]["id"], bestD = 32;
-    for (const b of BODIES) {
-      const h = registry.bodies[b.id];
-      if (!h) continue;
-      tmp.copy(h.group.position).project(cam);
+    let best = null as TargetId | null, bestD = 32;
+    for (const id of [...BODY_IDS, ...CRAFT_IDS]) {
+      const spot = spotOf(id);
+      if (!spot || (isCraft(id) && !registry.crafts[id].shown)) continue;
+      tmp.copy(spot).project(cam);
       if (tmp.z > 1) continue;
       const d = Math.hypot((tmp.x * 0.5 + 0.5) * r.width - x, (-tmp.y * 0.5 + 0.5) * r.height - y);
-      if (d < bestD) { best = b.id; bestD = d; }
+      if (d < bestD) { best = id; bestD = d; }
     }
     if (best) selectBody(best);
   }
@@ -111,6 +112,7 @@ export function Scene() {
             <Sky />
             <Bodies />
             <Orbits />
+            <SpacecraftPaths />
             <DetailDirector selected={selected} />
           </Suspense>
         </Contain>
@@ -121,7 +123,7 @@ export function Scene() {
         <Effects />
       </Canvas>
     </div>
-    <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. The Fly to list travels to a planet.</p>
+    <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. The Fly to list travels to a planet. The Layers sheet has the spacecraft.</p>
     {/* Shown only while the view has keyboard focus: a ring round the free band, with the keys. */}
     <div className="scene-focus" aria-hidden="true">
       {/* The arrows in the body face: the mono face has no ← →, and its fallback drew them half size. */}

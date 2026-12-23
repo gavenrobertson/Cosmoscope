@@ -1,6 +1,6 @@
 // API Worker. v0: health check only. Planned routes (see docs/brief.md, Data sources):
-//   /api/horizons  JPL Horizons spacecraft positions, cached
 //   /api/mars/raw  NASA raw-image feed (Perseverance), cached per sol
+// The spacecraft need no route: scripts/build-spacecraft.mjs writes their paths to a file before each publish.
 // The photos need no route: src/data/photos.ts lists them, and the browser loads them from NASA.
 // The NASA API key will live in a Worker secret, never in the client.
 

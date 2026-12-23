@@ -8,6 +8,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 5181",
     "typecheck": "tsc -b",
     "textures": "node scripts/build-textures.mjs",
+    "spacecraft": "node scripts/build-spacecraft.mjs",
     "shots": "node scripts/screenshot.mjs http://127.0.0.1:5180",
     "slop": "sh scripts/slop-scan.sh src"
   },

@@ -1,23 +1,26 @@
 // App state shared by the DOM UI and the 3D scene. The scene reads it every frame
 // with getState() (no React re-render); the UI subscribes with useStore().
 import { useSyncExternalStore } from "react";
-import type { BodyId } from "../lib/astro";
-import { DAY } from "../lib/astro";
+import { DAY, isCraft, type TargetId } from "../lib/astro";
 import type { Units } from "../lib/format";
+import { loadPaths } from "../lib/spacecraft";
 
 export type View = "sky" | "mars";
 export type Sheet = null | "about" | "details" | "layers";
 
 export interface State {
   view: View;
-  selected: BodyId;
+  selected: TargetId;
   /** Bumped when the camera should travel to the selected body. */
   flight: { id: number; instant: boolean };
   offsetMs: number;
   sheet: Sheet;
   /** The photo the Details sheet opens at, from the rail's thumbnails; null opens it at the top. */
   photo: number | null;
+  /** The Layers sheet's switches. Spacecraft is remembered; off until the visitor turns it on (docs/plans/spacecraft-layer.md). */
   layers: { spacecraft: boolean; lightDelay: boolean };
+  /** The spacecraft's paths: fetched the first time the layer is on. */
+  crafts: "idle" | "loading" | "ready" | "failed";
   /** Sound on (src/audio/engine.ts). Remembered between visits; off until the visitor turns it on. */
   sound: boolean;
   /** Distance units, imperial unless the visitor picked metric (docs/plans/units.md). Remembered. */
@@ -38,7 +41,8 @@ let state: State = {
   offsetMs: 0,
   sheet: null,
   photo: null,
-  layers: { spacecraft: false, lightDelay: false },
+  layers: { spacecraft: (() => { try { return localStorage.getItem("cosmoscope.spacecraft") === "on"; } catch { return false; } })(), lightDelay: false },
+  crafts: "idle",
   sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
   units: (() => { try { return localStorage.getItem("cosmoscope.units") === "metric" ? "metric" : "imperial"; } catch { return "imperial"; } })(),
   motionOff,
@@ -84,6 +88,26 @@ export function setOffset(ms: number) {
   setState({ offsetMs: Math.abs(clamped) < 1000 ? 0 : clamped });
 }
 
-export function selectBody(id: BodyId, travel = true, instant = false) {
+/** Fetches the spacecraft's paths, once; after a failure, again. */
+export function loadCrafts() {
+  if (state.crafts === "loading" || state.crafts === "ready") return;
+  setState({ crafts: "loading" });
+  loadPaths().then(() => setState({ crafts: "ready" }), (e) => {
+    console.warn("The spacecraft paths didn't load", e);
+    setState({ crafts: "failed" });
+  });
+}
+/** The Spacecraft switch. Off, a followed spacecraft is gone from the scene, so the view goes back to the overview. */
+export function setSpacecraft(on: boolean) {
+  try { localStorage.setItem("cosmoscope.spacecraft", on ? "on" : "off"); } catch { /* private mode: this visit only */ }
+  setState({ layers: { ...state.layers, spacecraft: on } });
+  if (on) loadCrafts();
+  else if (isCraft(state.selected)) selectBody("Sun");
+}
+
+export function selectBody(id: TargetId, travel = true, instant = false) {
+  // A link to a spacecraft shows the layer for this visit; only the switch is remembered.
+  if (isCraft(id) && !state.layers.spacecraft) setState({ layers: { ...state.layers, spacecraft: true } });
+  if (isCraft(id)) loadCrafts();
   setState({ selected: id, flight: travel ? { id: state.flight.id + 1, instant } : state.flight });
 }

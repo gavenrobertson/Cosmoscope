@@ -90,6 +90,7 @@ export function Orbits() {
       });
       whole.current = inbound.k >= 1;
     }
+    registry.closeUp = closeUp;
     const k = motion.reduced ? 1 : 0.08;
     fade.orbit += ((closeUp ? 0.12 : 0.55) - fade.orbit) * k;
     fade.tick += ((closeUp ? 0.2 : 0.9) - fade.tick) * k;

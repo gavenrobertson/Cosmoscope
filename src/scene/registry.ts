@@ -1,7 +1,7 @@
 // Shared handles between the 3D scene (inside the Canvas) and DOM overlays (outside it).
-import type * as THREE from "three";
 import type { OrbitControls } from "three-stdlib";
-import type { BodyId } from "../lib/astro";
+import * as THREE from "three";
+import { CRAFT_IDS, isCraft, type BodyId, type CraftId, type TargetId } from "../lib/astro";
 
 export type DetailLevel = "overview" | "high";
 
@@ -24,16 +24,39 @@ export interface BodyHandle {
   setTime(date: Date): void;
 }
 
+/** A spacecraft: a point, marked by a small square in the label layer. */
+export interface CraftHandle {
+  position: THREE.Vector3;
+  /** The layer is on, and the time on the clock is within its path. */
+  flying: boolean;
+  /** Showing on screen now: flying, in front of the camera and not behind a planet (LabelUpdater). */
+  shown: boolean;
+  marker: HTMLElement | null;
+}
+
 export const registry: {
   bodies: Partial<Record<BodyId, BodyHandle>>;
-  labels: Partial<Record<BodyId, HTMLDivElement>>;
+  crafts: Record<CraftId, CraftHandle>;
+  labels: Partial<Record<TargetId, HTMLDivElement>>;
   mark: HTMLDivElement | null;
   /** The day ticks on the orbits (labels keep off them). */
   ticks: THREE.LineSegments[];
+  /** The year ticks on the followed spacecraft's path. */
+  craftTicks: THREE.LineSegments | null;
+  /** The camera is close to a body: the other orbits, and the spacecraft's paths, step back (Orbits). */
+  closeUp: boolean;
   camera: THREE.PerspectiveCamera | null;
   canvasHost: HTMLDivElement | null;
   /** The scene's orbit controls, for the view steps (viewSteps.ts) outside the Canvas. */
   controls: OrbitControls | null;
   /** Ends a camera flight at once, at its destination (CameraRig); does nothing between flights. */
   endFlight: () => void;
-} = { bodies: {}, labels: {}, mark: null, ticks: [], camera: null, canvasHost: null, controls: null, endFlight: () => {} };
+} = {
+  bodies: {},
+  crafts: Object.fromEntries(CRAFT_IDS.map((id) => [id, { position: new THREE.Vector3(), flying: false, shown: false, marker: null }])) as unknown as Record<CraftId, CraftHandle>,
+  labels: {}, mark: null, ticks: [], craftTicks: null, closeUp: false, camera: null, canvasHost: null, controls: null, endFlight: () => {},
+};
+
+/** Where something is now, or null while it isn't in the scene. */
+export const spotOf = (id: TargetId): THREE.Vector3 | null =>
+  isCraft(id) ? (registry.crafts[id].flying ? registry.crafts[id].position : null) : registry.bodies[id]?.group.position ?? null;

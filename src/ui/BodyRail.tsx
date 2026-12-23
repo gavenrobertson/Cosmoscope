@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { BODIES } from "../lib/astro";
+import { BODIES, isCraft, type CraftId } from "../lib/astro";
 import { selectBody, setState, useStore } from "../state/store";
 import { followLink } from "../state/router";
 import { PhotoRow } from "./Photos";
 import { Readouts } from "./Readouts";
+import { CraftGap, useCraftGap } from "./SpacecraftLayer";
 import { useRailCovered } from "./Sheet";
 import { UnitsSwitch } from "./UnitsSwitch";
 
@@ -48,9 +49,8 @@ export function BodyRail() {
     <aside ref={ref} className="rail reveal" style={{ ["--i" as string]: 2 }} aria-labelledby="body-name" inert={covered} onBlur={onBlur} data-obstacle data-backing>
       <p className="label-mono rail-kicker">Selected</p>
       <UnitsSwitch />
-      <h2 className="body-name" id="body-name">{selected}</h2>
-      <Readouts id={selected} />
-      <PhotoRow key={selected} id={selected} />
+      <h2 className={`body-name${isCraft(selected) ? " is-craft" : ""}`} id="body-name">{selected}</h2>
+      {isCraft(selected) ? <CraftReadouts id={selected} /> : <><Readouts id={selected} /><PhotoRow key={selected} id={selected} /></>}
       <div className="rail-actions">
         {/* Details first: on phones it sits on the name's line, above Go to surface, so focus follows the layout. */}
         <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button>
@@ -65,4 +65,10 @@ export function BodyRail() {
       </ul>
     </aside>
   );
+}
+
+/** A spacecraft's readouts, or why it has none at the time on the clock. */
+function CraftReadouts({ id }: { id: CraftId }) {
+  const gap = useCraftGap(id);
+  return gap === null ? <Readouts id={id} /> : <CraftGap text={gap} />;
 }

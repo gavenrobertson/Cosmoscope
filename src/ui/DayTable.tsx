@@ -1,4 +1,4 @@
-import { C_KMS, DAY, distanceKm, type BodyId } from "../lib/astro";
+import { C_KMS, DAY, distanceKm, type TargetId } from "../lib/astro";
 import { dayShort, distShort, hms, lightTimeParts } from "../lib/format";
 import { glideTo, stopGlide } from "../state/glide";
 import { LIMIT, displayTime, getState, useStore } from "../state/store";
@@ -10,7 +10,7 @@ const EITHER_SIDE = 7;
  * A row a day, seven either side of the day on the clock, each at the clock's time of day, so the middle row is
  * the readouts' figures. Amber is today's row. A row moves the clock to its day; today's goes back to now.
  */
-export function DayTable({ id }: { id: BodyId }) {
+export function DayTable({ id }: { id: TargetId }) {
   useSecondTick();
   const offset = useStore((s) => s.offsetMs);
   const units = useStore((s) => s.units);
@@ -18,7 +18,8 @@ export function DayTable({ id }: { id: BodyId }) {
   const rows = Array.from({ length: 2 * EITHER_SIDE + 1 }, (_, i) => {
     const k = i - EITHER_SIDE, date = new Date(t.getTime() + k * DAY);
     return { k, date, day: Math.floor(date.getTime() / DAY), km: distanceKm(id, date) };
-  }).filter(({ k }) => k === 0 || Math.abs(offset + k * DAY) <= LIMIT); // no row the clock can't reach
+  }).flatMap((r) => (r.km !== null && (r.k === 0 || Math.abs(offset + r.k * DAY) <= LIMIT) ? [{ ...r, km: r.km }] : [])); // no row the clock can't reach, or outside a spacecraft's path
+  if (!rows.length) return null;
   function go(day: number) {
     // Mid-glide the time is part way through a day nobody chose: count whole days from where it was going.
     const base = stopGlide() ?? getState().offsetMs, from = Math.floor((Date.now() + base) / DAY);

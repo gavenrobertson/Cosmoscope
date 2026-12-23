@@ -8,6 +8,8 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 /** "Tue 22 Dec", where the year is said once elsewhere. */
 export const dayShort = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+/** "5 Sep 1977" */
+export const dayPlain = (d: Date) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 export const dayLine = (d: Date) => `${dayShort(d)} ${d.getUTCFullYear()}`;
 export const dateLine = (d: Date) => `${dayLine(d)} · UTC`;
 

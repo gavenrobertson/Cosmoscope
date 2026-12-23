@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { readout } from "../lib/astro";
-import type { BodyId } from "../lib/astro";
+import type { TargetId } from "../lib/astro";
 import { distParts, lightTimeParts, rateParts } from "../lib/format";
 import { displayTime, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
@@ -14,11 +14,12 @@ const unitWords = (v: string, u: string) => `${UNIT_WORDS[u]}${Number(v) === 1 ?
  * phones, a ledger from 768 px up (docs/plans/instrument-row.md). Recomputed every second and whenever the ruler moves.
  * Earth is measured from the Sun; everything else from Earth.
  */
-export function Readouts({ id }: { id: BodyId }) {
+export function Readouts({ id }: { id: TargetId }) {
   useSecondTick();
   useStore((s) => s.offsetMs); // re-render while scrubbing
   const units = useStore((s) => s.units);
   const r = readout(id, displayTime());
+  if (!r) return null; // a spacecraft in the second its path ends: the rail's next render says so (CraftGap)
   const [dist, distUnit, distWords] = distParts(r.km, units);
   const rate = rateParts(r.rateKms, units);
   return (

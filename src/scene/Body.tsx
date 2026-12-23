@@ -2,7 +2,7 @@ import { use, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as A from "astronomy-engine";
-import { BODIES, DAY, siderealHours, type BodyDef, type BodyId } from "../lib/astro";
+import { BODIES, DAY, isCraft, siderealHours, type BodyDef, type BodyId, type TargetId } from "../lib/astro";
 import { displayTime, useStore } from "../state/store";
 import { LOOKS, DEG, eqToScene, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
@@ -431,11 +431,11 @@ function Body({ def, maps }: { def: BodyDef; maps: Overview }) {
  * overview frames it): its detail goes by the camera's distance (buildBody), and the body before
  * it keeps its maps.
  */
-export function DetailDirector({ selected }: { selected: BodyId }) {
+export function DetailDirector({ selected }: { selected: TargetId }) {
   const flown = useStore((s) => s.flight.id > 0);
   const recent = useMemo(() => [] as BodyId[], []);
   useEffect(() => {
-    if (flown && selected !== "Sun") {
+    if (flown && selected !== "Sun" && !isCraft(selected)) {
       const i = recent.indexOf(selected);
       if (i >= 0) recent.splice(i, 1);
       recent.unshift(selected);

@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import { startSound } from "./audio/engine";
 import { initRouter } from "./state/router";
-import { subscribe, useStore } from "./state/store";
+import { getState, loadCrafts, subscribe, useStore } from "./state/store";
 import { LiveSky } from "./views/LiveSky";
 import { MarsSurface } from "./views/MarsSurface";
 
 // Once, before the first render.
 subscribe(initRouter());
 startSound();
+if (getState().layers.spacecraft) loadCrafts(); // left on last time
 
 const TITLES = { sky: "Cosmoscope", mars: "Mars surface · Cosmoscope" };
 

@@ -2,16 +2,20 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { readout } from "../lib/astro";
-import type { BodyId } from "../lib/astro";
+import { CRAFT_IDS, isCraft, type BodyId, type TargetId } from "../lib/astro";
 import { distShort } from "../lib/format";
 import { tokenNumber } from "../lib/oklch";
 import { displayTime, getState, subscribe } from "../state/store";
 import { LOOKS } from "./looks";
-import { registry, type BodyHandle } from "./registry";
+import { registry, spotOf, type BodyHandle } from "./registry";
 
 // Overlay regions labels must not cover. Selectors match data-obstacle attributes.
 const OBSTACLES = "[data-obstacle]";
 const PRIORITY: BodyId[] = ["Sun", "Earth", "Mars", "Jupiter", "Saturn", "Venus", "Mercury", "Uranus", "Neptune"];
+/** Labels in the order they get their places: the planets' before the spacecraft's. */
+const LABELS: TargetId[] = [...PRIORITY, ...CRAFT_IDS];
+/** Half a spacecraft marker, in pixels (scene.css). */
+const MARKER = 3;
 const tmp = new THREE.Vector3();
 const up = new THREE.Vector3();
 const ringU = new THREE.Vector3(), ringV = new THREE.Vector3(), ringP = new THREE.Vector3();
@@ -41,7 +45,7 @@ function segmentHits(x0: number, y0: number, x1: number, y1: number, bx0: number
 
 /** Positions the DOM planet labels and the selection bracket each frame. */
 export function LabelUpdater() {
-  const st = useRef({ lastSecond: -1, lastUnits: getState().units, lastSelected: null as BodyId | null, dirty: true, sig: [] as number[], segs: new Float32Array(256) }).current;
+  const st = useRef({ lastSecond: -1, lastUnits: getState().units, lastSelected: null as TargetId | null, dirty: true, sig: [] as number[], segs: new Float32Array(256) }).current;
   // Store changes (selection, units, sheets) and late web fonts (label widths) aren't in the
   // per-frame signature below, so they force the next frame through.
   useEffect(() => {
@@ -75,7 +79,9 @@ export function LabelUpdater() {
       put(h ? 1 : 0);
       if (h) { put(h.group.position.x); put(h.group.position.y); put(h.group.position.z); put(h.glowScale); }
     }
-    for (const t of registry.ticks) { put(t.visible ? 1 : 0); put((t.geometry.getAttribute("position") as THREE.BufferAttribute | undefined)?.version ?? -1); put(t.geometry.drawRange.count); }
+    for (const id of CRAFT_IDS) { const c = registry.crafts[id]; put(c.flying ? 1 : 0); put(c.position.x); put(c.position.y); put(c.position.z); }
+    const tickSets = registry.craftTicks ? [...registry.ticks, registry.craftTicks] : registry.ticks;
+    for (const t of tickSets) { put(t.visible ? 1 : 0); put((t.geometry.getAttribute("position") as THREE.BufferAttribute | undefined)?.version ?? -1); put(t.geometry.drawRange.count); }
     const rectOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); put(r.left); put(r.top); put(r.width); put(r.height); };
     put(obstacles.length); obstacles.forEach(rectOf);
     put(backed.length); backed.forEach((el) => { if (!labelEls.includes(el)) rectOf(el); });
@@ -120,17 +126,44 @@ export function LabelUpdater() {
       }
     };
 
-    const sel = registry.bodies[selected];
+    // The spacecraft markers. One behind a planet is hidden with its label; one inside a planet's enlarged disc
+    // (a flyby, a launch) shows on it, because that's where it is.
+    const markers = new Map<TargetId, { x: number; y: number }>();
+    for (const id of CRAFT_IDS) {
+      const c = registry.crafts[id];
+      let p = null as { x: number; y: number } | null;
+      if (c.flying) {
+        const s = project(c.position);
+        if (!s.behind) p = { x: s.x, y: s.y };
+        const d = camera.position.distanceTo(c.position);
+        for (const b of PRIORITY) {
+          const h = registry.bodies[b];
+          if (!p || !h || c.position.distanceTo(h.group.position) <= h.drawn || camera.position.distanceTo(h.group.position) > d) continue;
+          const q = project(h.group.position);
+          if (!q.behind && Math.hypot(q.x - p.x, q.y - p.y) < diskRadius(h)) p = null;
+        }
+      }
+      c.shown = !!p;
+      if (p) markers.set(id, p);
+      if (!c.marker) continue;
+      c.marker.style.visibility = p ? "visible" : "hidden";
+      if (p) c.marker.style.transform = `translate(${Math.round(p.x) - MARKER}px, ${Math.round(p.y) - MARKER}px)`;
+    }
+
+    const sel = isCraft(selected) ? undefined : registry.bodies[selected];
+    const spot = spotOf(selected);
     const placed: Box[] = [];
     const labelBoxes = new Map<HTMLElement, Box>();
     let markBox: Box | null = null;
 
-    if (sel && registry.mark) {
-      const { x: sx, y: sy, behind } = project(sel.group.position);
-      const r = projRadius(selected, sx, sy);
+    if (registry.mark && !spot) registry.mark.style.visibility = "hidden"; // a spacecraft before its launch, or gone from its path
+    if (spot && registry.mark) {
+      const { x: sx, y: sy, behind: past } = project(spot);
+      const behind = past || (isCraft(selected) && !markers.has(selected));
+      const r = sel ? projRadius(selected as BodyId, sx, sy) : MARKER;
       let x0 = sx - r, x1 = sx + r, y0 = sy - r, y1 = sy + r;
       // A ringed body's bracket frames the rings too: they are part of the body.
-      const rr = LOOKS[selected].ring;
+      const rr = sel && LOOKS[selected as BodyId].ring;
       if (rr) ringPoints(sel, [rr[1]], 48, (q) => { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); });
       const pad = 8, min = 14;
       const hw = Math.max(min, (x1 - x0) / 2 + pad), hh = Math.max(min, (y1 - y0) / 2 + pad);
@@ -182,7 +215,7 @@ export function LabelUpdater() {
     // clipping it to the near plane (a tick reaching behind the camera would otherwise project wrongly).
     const zNear = -(camera as THREE.PerspectiveCamera).near;
     let segN = 0;
-    for (const t of registry.ticks) {
+    for (const t of tickSets) {
       const pos = t.visible ? t.geometry.getAttribute("position") : undefined;
       if (!pos) continue;
       // Only the drawn ticks: the buffer's tail holds stale ones (Orbits.tsx).
@@ -212,6 +245,9 @@ export function LabelUpdater() {
       st.segs.set([x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0], segN);
       segN += 16;
     }
+    // The spacecraft markers, a segment across each: a planet's label keeps off them where it can, and covers them where it can't.
+    if (st.segs.length < segN + 4 * markers.size) { const g = new Float32Array(segN + 4 * markers.size); g.set(st.segs); st.segs = g; }
+    for (const { x, y } of markers.values()) { st.segs.set([x - MARKER, y - MARKER, x + MARKER, y + MARKER], segN); segN += 4; }
     const segs = st.segs;
     const onTicks = (b: Box) => {
       for (let i = 0; i < segN; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
@@ -219,28 +255,36 @@ export function LabelUpdater() {
     };
     const onTick = new Set<HTMLElement>();
 
-    for (const id of [selected, ...PRIORITY.filter((p) => p !== selected)]) {
+    for (const id of [selected, ...LABELS.filter((p) => p !== selected)]) {
       const el = registry.labels[id];
-      const h = registry.bodies[id];
-      if (!el || !h) continue;
-      // Only the selected body, the Sun and Earth carry a value; any other label's is cleared, so a
+      const h = isCraft(id) ? undefined : registry.bodies[id];
+      const at = isCraft(id) ? markers.get(id) : h && project(h.group.position);
+      if (!el) continue;
+      if (!at) { if (isCraft(id)) el.style.visibility = "hidden"; continue; }
+      // Only the selected body, the Sun, Earth and the spacecraft carry a value; any other label's is cleared, so a
       // body selected earlier doesn't keep a stale distance. Selected, Earth shows its measured distance
       // from the Sun like any other body; otherwise "You are here", which is no measurement, so it goes
       // without the tick brackets (scene.css).
       if (refreshValues) {
         const v = el.querySelector(".label-val");
         const here = id === "Earth" && id !== selected;
-        const value = here ? "You are here" : id === selected || id === "Sun" ? distShort(readout(id, displayTime()).km, units) : "";
+        const value = here ? "You are here" : id === selected || id === "Sun" || isCraft(id) ? distShort(readout(id, displayTime())?.km ?? 0, units) : "";
         if (v && v.textContent !== value) v.textContent = value;
         v?.classList.toggle("is-plain", here);
       }
-      const { x: px, y: py, behind } = project(h.group.position);
+      const px = at.x, py = at.y, behind = "behind" in at && at.behind;
       // The selected label sits just outside a corner of its bracket, so it never lands on the body or its rings.
       // The offsets put the leader's start (10 px across, 7 px down from the label's corner) just past the bracket's corner.
-      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, diskRadius(h) * h.glowScale * 0.75 + 8);
+      const gx = id === selected && markBox ? markBox.w / 2 + 12 : Math.max(10, (h ? diskRadius(h) * h.glowScale * 0.75 : MARKER) + 8);
       const gy = id === selected && markBox ? markBox.h / 2 + 9 : gx;
       const mx = id === selected && markBox ? markBox.x + markBox.w / 2 : px, my = id === selected && markBox ? markBox.y + markBox.h / 2 : py;
-      const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([, b]) => b));
+      // The followed spacecraft can be deep in the Sun's glow (Parker): its label keeps off the disc alone, and is backed.
+      const glare = id === selected && isCraft(id) ? registry.bodies.Sun : undefined;
+      const others = placed.concat(markBox && id !== selected ? [markBox] : [], [...disks].filter(([d]) => d !== id).map(([d, b]) => {
+        if (d !== "Sun" || !glare) return b;
+        const k = (1 - 1 / glare.glowScale) / 2;
+        return { x: b.x + b.w * k, y: b.y + b.h * k, w: b.w * (1 - 2 * k), h: b.h * (1 - 2 * k) };
+      }));
       const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + 6 && b.x + b.w + 6 > q.x && b.y < q.y + q.h + 4 && b.y + b.h + 4 > q.y);
       const fits = (b: Box) => b.x >= 4 && b.y >= 0 && b.x + b.w <= W - 4 && b.y + b.h <= H;
       // Above right, above left, below right, below left; then the same without the value. First
