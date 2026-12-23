@@ -76,26 +76,27 @@ function Dial({ waiting, away, progress }: { waiting: boolean; away: boolean; pr
   const [born] = useState(() => performance.now());
   const drawing = useMemo(() => (away ? Math.max(0, cssMs("--dur-glide") - (performance.now() - born)) : 0), [away, born]);
 
-  // The clock, the mark and the wordmark glide to the page's own. The type is the same size there, so it only
-  // moves; the mark shrinks too, and its ticks give way to the small mark's plain orbit (loader.css).
+  // The clock, the mark and the wordmark glide to the page's own. The wordmark only moves.
+  // The clock grows where the dial had no room for it at full size. The mark shrinks, and its shaded planet gives way
+  // to the small mark's plain disc (loader.css).
   useLayoutEffect(() => {
     if (!away || still()) return;
     const pairs = [[clock.current, ".clock .clock-time"], [brand.current, ".masthead .brand-name"], [mark.current, ".masthead .logo-mark"]] as const;
     const easing = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
     const way = (el: HTMLElement, home: Element) => {
       const a = el.getBoundingClientRect(), b = home.getBoundingClientRect();
-      return { x: b.left - a.left, y: b.top - a.top, scale: el === mark.current ? b.width / a.width : 1 };
+      return { x: b.left - a.left, y: b.top - a.top, scale: el === brand.current ? 1 : b.height / a.height };
     };
     const glide = cssMs("--dur-glide");
     const go = (el: HTMLElement, to: Keyframe, options: KeyframeAnimationOptions = {}) =>
-      el.animate([{ translate: "0 0" }, to], { duration: glide, easing, fill: "both", ...options });
+      el.animate([{ translate: "0 0", ...("scale" in to && { scale: 1 }) }, to], { duration: glide, easing, fill: "both", ...options });
     const glides: Animation[] = [];
     let word = 0; // how far the wordmark goes sideways
     for (const [el, page] of pairs) {
       const home = document.querySelector(page);
       if (!el || !home) continue;
       const { x, y, scale } = way(el, home);
-      if (el !== mark.current) { glides.push(go(el, { translate: `${x}px ${y}px` })); word = x; continue; }
+      if (el !== mark.current) { glides.push(go(el, { translate: `${x}px ${y}px`, scale })); word = x; continue; }
       // The mark starts above the wordmark and ends at its left. It shrinks and moves left early on, so the two
       // never cross, and goes straight to its own height, so it never leaves the screen.
       glides.push(

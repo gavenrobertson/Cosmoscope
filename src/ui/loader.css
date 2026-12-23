@@ -2,7 +2,9 @@
 @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --open { syntax: "<number>"; inherits: false; initial-value: 1; }
 
-.loader { position: fixed; z-index: 10; inset: 0; overflow: hidden; display: grid; place-items: center; }
+/* The page's clock follows the window's width and the dial its shorter side, so in a wide, short window the digits
+   would cross the seconds ring. Eight of them fit inside it up to 24vmin. */
+.loader { --loader-clock: min(var(--clock-size), 24vmin); position: fixed; z-index: 10; inset: 0; overflow: hidden; display: grid; place-items: center; }
 .loader.is-away { pointer-events: none; }
 .loader > * { grid-area: 1 / 1; position: relative; } /* over the backdrop, which is positioned */
 .loader > .loader-sky { position: absolute; inset: 0; background: var(--bg); }
@@ -27,22 +29,21 @@
 
 /* Between the seconds ring and the clock, on the dial's vertical axis. */
 .loader-brand {
-  transform: translateY(calc(var(--clock-size) * -0.5 - var(--space-6)));
+  transform: translateY(calc(var(--loader-clock) * -0.5 - var(--space-6)));
 }
 /* Over the wordmark: --lift is from the clock's box to the mark, past the wordmark. The mark takes what's left under
    the seconds ring (36vmin from the centre), less --space-3. Placed with top, not transform: the glide's scale would
    shrink that too. */
 .loader-mark {
   --lift: calc(var(--space-6) + var(--space-4));
-  --mark: min(var(--mark-large), 36vmin - var(--clock-size) * 0.5 - var(--lift) - var(--space-3));
+  --mark: min(var(--mark-large), 36vmin - var(--loader-clock) * 0.5 - var(--lift) - var(--space-3));
   width: var(--mark); height: var(--mark); transform-origin: 0 0;
-  top: calc(var(--clock-size) * -0.5 - var(--lift) - var(--mark) / 2);
+  top: calc(var(--loader-clock) * -0.5 - var(--lift) - var(--mark) / 2);
 }
 .loader-mark .logo-mark { position: absolute; inset: 0; }
-.loader-mark .mark-ticks { mask-image: conic-gradient(from 90deg, var(--ink) calc(var(--open) * 360deg), transparent 0); }
 .loader-mark .logo-mark:last-child { opacity: 0; }
-.loader-clock.clock-time { margin: 0; color: var(--accent); }
-.loader-status { transform: translateY(calc(var(--clock-size) * 0.5 + var(--space-6))); }
+.loader-clock.clock-time { margin: 0; font-size: var(--loader-clock); transform-origin: 0 0; color: var(--accent); }
+.loader-status { transform: translateY(calc(var(--loader-clock) * 0.5 + var(--space-6))); }
 .loader-pct { display: inline-block; min-width: 5ch; color: var(--ink); text-align: right; }
 
 :root[data-loader] :is(.clock .clock-time, .masthead .brand) { opacity: 0; }
@@ -52,9 +53,9 @@
 @media (max-width: 359px), (max-height: 560px) { .loader-what { display: none; } }
 /* Phones, and windows too short for the clock, the logo and the ring at full spacing. */
 @media (max-width: 767px), (max-height: 767px) {
-  .loader-brand { transform: translateY(calc(var(--clock-size) * -0.5 - var(--space-4))); }
+  .loader-brand { transform: translateY(calc(var(--loader-clock) * -0.5 - var(--space-4))); }
   .loader-mark { --lift: calc(var(--space-4) + var(--space-3)); }
-  .loader-status { transform: translateY(calc(var(--clock-size) * 0.5 + var(--space-4))); }
+  .loader-status { transform: translateY(calc(var(--loader-clock) * 0.5 + var(--space-4))); }
 }
 
 /* Motion off: the dial stands open and fills in steps, then it's gone. */
@@ -62,11 +63,14 @@
   :root:not([data-motion="off"]) {
     .dial { animation: dial-in var(--dur-glide) var(--ease) both; }
     .dial-year, .dial-seconds { animation: dial-open var(--dur-glide) var(--ease) both; }
-    /* The planet travels its orbit once and leaves the ticks behind it. */
-    .loader-mark .mark-ticks { animation: dial-open var(--dur-glide) var(--ease) both; }
-    .loader-mark .mark-traveller { animation: mark-orbit var(--dur-glide) var(--ease) both; }
-    .loader-mark .mark-traveller .mark-planet { animation: loader-in var(--dur-panel) var(--ease) both; } /* not on the svg: its opacity is the swap's */
-    /* The small mark comes up over the full one, which goes once it's covered: together they never dim. */
+    /* The planet turns into the light, then the brackets come up and close on it. They wait because the dial is still
+       small at first, and its ring would cross them. */
+    .loader-mark .mark-frame { animation: mark-close var(--dur-glide) var(--ease) both; }
+    .loader-mark .mark-globe { animation: mark-turn var(--dur-glide) var(--ease) both; }
+    /* Fades go on the shapes, not the svgs: the svgs' opacity is the swap's. */
+    .loader-mark .mark-globe > * { animation: loader-in var(--dur-reveal) var(--ease) both; }
+    .loader-mark .mark-frame > * { animation: loader-in var(--dur-reveal) var(--ease) calc(var(--dur-glide) * 0.4) both; }
+    /* The small mark comes up first, then the full one's wider planet fades from round it, so the logo never dims. */
     .loader-mark .logo-mark { transition: opacity calc(var(--dur-glide) * 0.3) var(--ease) calc(max(var(--dur-glide) * 0.2, var(--drawing)) + var(--dur-glide) * 0.3); }
     .loader-mark .logo-mark:last-child { transition-delay: max(var(--dur-glide) * 0.2, var(--drawing)); }
     .dial-lit { transition: --p var(--dur-reveal) var(--ease); }
@@ -80,7 +84,8 @@
   }
   @keyframes dial-in { from { scale: 0.86; } }
   @keyframes dial-open { from { --open: 0; } }
-  @keyframes mark-orbit { from { rotate: 0deg; } to { rotate: 360deg; } }
+  @keyframes mark-close { from { scale: 1.2; } }
+  @keyframes mark-turn { from { rotate: -180deg; scale: 0.5; } }
   @keyframes loader-in { from { opacity: 0; } }
 }
 .is-away .loader-sky { opacity: 0; }
