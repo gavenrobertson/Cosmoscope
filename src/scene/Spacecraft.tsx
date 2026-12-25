@@ -57,7 +57,7 @@ export function SpacecraftPaths() {
 
   useFrame(({ camera, size }) => {
     if (!built) return;
-    const { selected } = getState(), day = craftDay(displayTime()), k = motion.reduced ? 1 : 0.08;
+    const { selected, layers, crossing } = getState(), day = craftDay(displayTime()), k = motion.reduced ? 1 : 0.08;
     let ticked = false;
     for (const id of CRAFT_IDS) {
       const c = registry.crafts[id], { days, line, xyz, mat } = built.tracks[id], own = id === selected;
@@ -70,14 +70,14 @@ export function SpacecraftPaths() {
       // step is moved there, and put back when the clock moves on.
       const pos = line.geometry.getAttribute("position") as THREE.BufferAttribute, arr = pos.array as Float32Array;
       const t = built.tracks[id];
-      const end = Math.min(before(days, day) + 1, days.length - 1), start = own ? 0 : before(days, day - YEAR);
+      const end = Math.min(before(days, day) + 1, days.length - 1), start = own && !crossing ? 0 : before(days, day - YEAR); // a crossing shares the view with the last year alone
       if (t.moved >= 0) arr.set(xyz.subarray(t.moved * 3, t.moved * 3 + 3), t.moved * 3);
       c.position.toArray(arr, end * 3);
       t.moved = end;
       pos.needsUpdate = true;
       line.geometry.setDrawRange(start, end - start + 1);
-      // Not beside the light's own ticks while a pulse crosses.
-      if (own && !getState().crossing) { drawTicks(built, id, day, camera as THREE.PerspectiveCamera, size.height); built.tickMat.opacity = Math.min(1, mat.opacity * 2); ticked = true; }
+      // Not beside the Light delay line's ticks: two ticked lines from one craft can't be told apart.
+      if (own && !layers.lightDelay) { drawTicks(built, id, day, camera as THREE.PerspectiveCamera, size.height); built.tickMat.opacity = Math.min(1, mat.opacity * 2); ticked = true; }
     }
     built.ticks.visible = ticked;
   });

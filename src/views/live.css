@@ -218,6 +218,8 @@
 .sheet-close { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* A dark, thin scrollbar: the default is a near-white bar on the sheet (color-scheme in base.css darkens the rest). */
 .sheet-body { overflow: auto; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-3); scrollbar-width: thin; scrollbar-color: var(--line) var(--bg-raised); }
+/* The rail's fold cue: its bottom line in --ink-soft while there's more below. */
+.sheet.is-folded::after { content: ""; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--ink-soft); pointer-events: none; }
 /* From 768 px up the sheet's right edge is the screen's: end its content at the masthead's inset, so Close sits under About.
    No top line: the masthead's band draws it. */
 @media (min-width: 768px) {

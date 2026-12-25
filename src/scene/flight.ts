@@ -35,10 +35,13 @@ export function zoomPath(d0: number, d1: number, travel: number): (s: number) =>
 }
 
 const s0 = new THREE.Spherical(), s1 = new THREE.Spherical();
-/** The direction seen from, turned round the vertical the short way and tilted, so the horizon never rolls. */
-export function turnPath(from: THREE.Vector3, to: THREE.Vector3) {
+/**
+ * The direction seen from, turned round the vertical the short way and tilted, so the horizon never rolls. A path
+ * replacing another mid-flight (last) keeps going round the way that one went.
+ */
+export function turnPath(from: THREE.Vector3, to: THREE.Vector3, last?: { round: number }) {
   s0.setFromVector3(from); s1.setFromVector3(to);
   const a = { theta: s0.theta, phi: s0.phi }, dPhi = s1.phi - s0.phi;
-  const dTheta = THREE.MathUtils.euclideanModulo(s1.theta - s0.theta + Math.PI, 2 * Math.PI) - Math.PI;
-  return (e: number, dist: number, out: THREE.Vector3) => out.setFromSphericalCoords(dist, a.phi + dPhi * e, a.theta + dTheta * e);
+  const way = last?.round ?? 0, round = way + THREE.MathUtils.euclideanModulo(s1.theta - s0.theta - way + Math.PI, 2 * Math.PI) - Math.PI;
+  return Object.assign((e: number, dist: number, out: THREE.Vector3) => out.setFromSphericalCoords(dist, a.phi + dPhi * e, a.theta + round * e), { round });
 }

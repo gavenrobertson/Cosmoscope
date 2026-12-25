@@ -1,5 +1,5 @@
 // Light on its way to Earth (docs/plans/light-delay.md): where it is now, and how long a crossing takes.
-import { AU_KM, C_KMS, helioKm, kmToScene, readout, type TargetId } from "./astro";
+import { C_KMS, helioKm, kmToScene, readout, type TargetId } from "./astro";
 
 type Km = [number, number, number];
 /** Light that leaves on a given moment: from where, to where Earth will be, and the seconds between. */
@@ -51,19 +51,29 @@ export function stream(id: TargetId, date: Date): Stream | null {
   };
 }
 
-/** The line, as times the light left: steps about as long on the square-root scale all the way, so it's smooth near the Sun. */
+const gap = (a: Km, b: Km) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** How long the line is as drawn, end to end. */
+export const span = (s: Stream, now: number) => gap(s.at(now), s.at(now - s.sec * 1000));
+/**
+ * The line, as times the light left: split until no piece strays from the light's path by more than this share of
+ * the line's length, so it's as smooth beside the Sun, where the scale bends it, as far out, where it's straight.
+ */
+const STRAY = 0.0003, PIECES = 8, DEEPEST = 10;
 export function lineTimes(s: Stream, date: Date, most: number) {
-  const now = date.getTime(), first = now - s.sec * 1000, au = (s.sec * C_KMS) / AU_KM, p: Km = [0, 0, 0];
-  const times = [first];
-  const step = (Math.sqrt(au) * 25) / most; // scene units; a line of au from the Sun is 10 × √au long
-  for (let t = first; times.length < most - 1; ) {
-    s.at(t, p);
-    t += ((Math.max(0.05, Math.hypot(...p)) * step) / 50) * (AU_KM / C_KMS) * 1000; // d(au) = r · dr / 50
-    if (t >= now) break;
-    times.push(t);
+  const now = date.getTime(), first = now - s.sec * 1000, times = [first], stray = STRAY * span(s, now);
+  const split = (a: number, pa: Km, b: number, pb: Km, depth: number) => {
+    const mid = (a + b) / 2, pm = s.at(mid), l = gap(pa, pb) || 1;
+    const k = Math.min(1, Math.max(0, pm.reduce((n, v, i) => n + (v - pa[i]) * (pb[i] - pa[i]), 0) / (l * l)));
+    if (depth < DEEPEST && times.length < most - 1 && gap(pm, pa.map((v, i) => v + (pb[i] - v) * k) as Km) > stray) {
+      split(a, pa, mid, pm, depth + 1);
+      split(mid, pm, b, pb, depth + 1);
+    } else times.push(b);
+  };
+  for (let i = 0; i < PIECES; i++) {
+    const a = first + ((now - first) * i) / PIECES, b = i === PIECES - 1 ? now : first + ((now - first) * (i + 1)) / PIECES;
+    split(a, s.at(a), b, s.at(b), 0);
   }
-  times.push(now);
-  return times;
+  return times.length > most ? [...times.slice(0, most - 1), now] : times;
 }
 
 /** The ticks' spacing in seconds, and in words: at most 60 or so on a line. */

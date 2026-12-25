@@ -12,7 +12,7 @@ export function Clock() {
   const isNow = offset === 0;
   return (
     <section className={`clock reveal${isNow ? " is-now" : ""}`} style={{ ["--i" as string]: 1 }} aria-label="Time shown" data-obstacle data-backing>
-      <p className="clock-date label-mono">{crossing?.phase === "crossing" ? <><span className="clock-wide">{dateLine(t).slice(0, 4)}</span>{dateLine(t).slice(4)}</> : dateLine(t)}{crossing?.phase === "crossing" && ` · ×${crossing.speed.toLocaleString("en-US")}`}</p>
+      <p className="clock-date label-mono">{crossing?.phase === "crossing" ? <><span className="clock-wide">{dateLine(t).slice(0, 4)}</span>{dateLine(t).slice(4)}</> : dateLine(t)}{crossing?.phase === "crossing" && crossing.speed > 1 && ` · ×${crossing.speed.toLocaleString("en-US")}`}</p>
       {/* A time, not a paragraph: text-spacing overrides (WCAG 1.4.12) add paragraph space after a <p>,
           which at this size pushed the clock up over the masthead. */}
       <time className="clock-time" dateTime={t.toISOString()}>{hms(t)}</time>

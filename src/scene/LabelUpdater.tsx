@@ -45,7 +45,7 @@ function segmentHits(x0: number, y0: number, x1: number, y1: number, bx0: number
 
 /** Positions the DOM planet labels and the selection bracket each frame. */
 export function LabelUpdater() {
-  const st = useRef({ lastSecond: -1, lastUnits: getState().units, lastSelected: null as TargetId | null, dirty: true, sig: [] as number[], segs: new Float32Array(256) }).current;
+  const st = useRef({ lastSecond: -1, lastUnits: getState().units, lastSelected: null as TargetId | null, dirty: true, sig: [] as number[], segs: new Float32Array(256), kept: new Map<TargetId, string>() }).current;
   // Store changes (selection, units, sheets) and late web fonts (label widths) aren't in the
   // per-frame signature below, so they force the next frame through.
   useEffect(() => {
@@ -82,6 +82,8 @@ export function LabelUpdater() {
     for (const id of CRAFT_IDS) { const c = registry.crafts[id]; put(c.flying ? 1 : 0); put(c.position.x); put(c.position.y); put(c.position.z); }
     const tickSets = [...registry.ticks, registry.craftTicks, registry.lightTicks].filter((t) => t !== null);
     for (const t of tickSets) { put(t.visible ? 1 : 0); put((t.geometry.getAttribute("position") as THREE.BufferAttribute | undefined)?.version ?? -1); put(t.geometry.drawRange.count); }
+    const light = registry.light;
+    put(light.shown ? light.version : -1);
     const rectOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); put(r.left); put(r.top); put(r.width); put(r.height); };
     put(obstacles.length); obstacles.forEach(rectOf);
     put(backed.length); backed.forEach((el) => { if (!labelEls.includes(el)) rectOf(el); });
@@ -219,24 +221,39 @@ export function LabelUpdater() {
     // clipping it to the near plane (a tick reaching behind the camera would otherwise project wrongly).
     const zNear = -(camera as THREE.PerspectiveCamera).near;
     let segN = 0;
+    const room = (more: number) => { if (st.segs.length < segN + more) { const g = new Float32Array((segN + more) * 2); g.set(st.segs); st.segs = g; } };
+    /** Adds tickA to tickB, in the camera's space. */
+    const addSegment = () => {
+      const za = tickA.z, zb = tickB.z;
+      if (za > zNear && zb > zNear) return;
+      if (za > zNear) tickA.lerp(tickB, (za - zNear) / (za - zb));
+      else if (zb > zNear) tickB.lerp(tickA, (zb - zNear) / (zb - za));
+      for (const v of tickEnds) {
+        v.applyMatrix4(camera.projectionMatrix);
+        st.segs[segN++] = (v.x * 0.5 + 0.5) * W;
+        st.segs[segN++] = (-v.y * 0.5 + 0.5) * H;
+      }
+    };
+    // The Light delay line first (it's drawn in the scene's own space): labels keep off it as off a tick.
+    if (light.shown) {
+      room(light.pieces * 4);
+      for (let i = 0; i < light.pieces * 6; i += 6) {
+        tickA.fromArray(light.points, i).applyMatrix4(camera.matrixWorldInverse);
+        tickB.fromArray(light.points, i + 3).applyMatrix4(camera.matrixWorldInverse);
+        addSegment();
+      }
+    }
+    const lightN = segN;
     for (const t of tickSets) {
       const pos = t.visible ? t.geometry.getAttribute("position") : undefined;
       if (!pos) continue;
       // Only the drawn ticks: the buffer's tail holds stale ones (Orbits.tsx).
       const count = Math.min(pos.count, t.geometry.drawRange.count);
-      if (st.segs.length < segN + count * 2) { const g = new Float32Array((segN + count * 2) * 2); g.set(st.segs); st.segs = g; }
+      room(count * 2);
       for (let i = 0; i + 1 < count; i += 2) {
         tickA.fromBufferAttribute(pos, i).applyMatrix4(t.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
         tickB.fromBufferAttribute(pos, i + 1).applyMatrix4(t.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-        const za = tickA.z, zb = tickB.z;
-        if (za > zNear && zb > zNear) continue;
-        if (za > zNear) tickA.lerp(tickB, (za - zNear) / (za - zb));
-        else if (zb > zNear) tickB.lerp(tickA, (zb - zNear) / (zb - za));
-        for (const v of tickEnds) {
-          v.applyMatrix4(camera.projectionMatrix);
-          st.segs[segN++] = (v.x * 0.5 + 0.5) * W;
-          st.segs[segN++] = (-v.y * 0.5 + 0.5) * H;
-        }
+        addSegment();
       }
     }
     // The focus frame's four lines, along the middle of its 2 px border, as four more segments: a label that
@@ -250,14 +267,29 @@ export function LabelUpdater() {
       segN += 16;
     }
     const segs = st.segs;
-    const onTicks = (b: Box) => {
-      for (let i = 0; i < segN; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
+    const onTicks = (b: Box, end = segN) => {
+      for (let i = 0; i < end; i += 4) if (segmentHits(segs[i], segs[i + 1], segs[i + 2], segs[i + 3], b.x - 2, b.y - 2, b.x + b.w + 2, b.y + b.h + 2)) return true;
       return false;
+    };
+    const onLight = (b: Box) => onTicks(b, lightN);
+    /** Roughly how much of the light's line a box covers, in pixels. */
+    const lightUnder = (b: Box) => {
+      let n = 0;
+      for (let i = 0; i < lightN; i += 4) {
+        const long = Math.hypot(segs[i + 2] - segs[i], segs[i + 3] - segs[i + 1]), steps = Math.max(1, Math.ceil(long / 4));
+        for (let j = 0; j < steps; j++) {
+          const k = (j + 0.5) / steps, x = segs[i] + (segs[i + 2] - segs[i]) * k, y = segs[i + 1] + (segs[i + 3] - segs[i + 1]) * k;
+          if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) n += long / steps;
+        }
+      }
+      return n;
     };
     const onTick = new Set<HTMLElement>();
 
     // While a pulse of light crosses, Earth is where it's going: its label comes next, and no spacecraft beside it keeps it off.
-    const goal: TargetId | null = getState().crossing ? "Earth" : null;
+    const flown = getState().crossing, goal: TargetId | null = flown ? "Earth" : null;
+    // ...and once it has left, the two ends' labels stay where they were put, for as long as they fit there.
+    if (!flown || flown.phase === "framing") st.kept.clear();
     for (const id of new Set<TargetId>([selected, ...(goal ? [goal] : []), ...LABELS])) {
       const el = registry.labels[id];
       const h = isCraft(id) ? undefined : registry.bodies[id];
@@ -300,12 +332,25 @@ export function LabelUpdater() {
       if (!el.classList.contains("is-short")) fullWidth.set(el, el.offsetWidth || 80);
       const full = fullWidth.get(el) ?? 80, short = (el.firstElementChild as HTMLElement | null)?.offsetWidth || full;
       let box: Box | null = null, left = false, below = false, isShort = false;
-      place: for (const strict of [true, false]) {
+      const ends = goal !== null && (id === goal || id === selected), kept = st.kept.get(id);
+      // While a pulse crosses, nothing covers its line, except an end with no other place: its name alone, over as little as it can.
+      place: for (const pass of ["kept", "clear", "any"]) {
+        if (pass === "kept" && kept === undefined) continue;
         for (const w of full === short ? [full] : [full, short]) {
           for (const [l, b] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-            const c = { x: l ? mx - gx - w : mx + gx, y: b ? my + gy : my - hh - gy, w, h: hh };
-            if (fits(c) && !hits(c) && !(strict && onTicks(c))) { box = c; left = l; below = b; isShort = w !== full; break place; }
+            const c = { x: l ? mx - gx - w : mx + gx, y: b ? my + gy : my - hh - gy, w, h: hh }, key = `${l} ${b} ${w === full}`;
+            if (!fits(c) || hits(c) || (pass === "kept" && key !== kept) || (pass === "clear" && onTicks(c)) || (goal && onLight(c))) continue;
+            box = c; left = l; below = b; isShort = w !== full;
+            if (ends && flown?.phase !== "framing") st.kept.set(id, key);
+            break place;
           }
+        }
+      }
+      if (!box && ends) {
+        let least = Infinity;
+        for (const [l, b] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+          const c = { x: l ? mx - gx - short : mx + gx, y: b ? my + gy : my - hh - gy, w: short, h: hh }, over = fits(c) && !hits(c) ? lightUnder(c) : Infinity;
+          if (over < least) { least = over; box = c; left = l; below = b; isShort = short !== full; }
         }
       }
       // The followed spacecraft always has its name: centred over or under its bracket if there's no room beside it.
@@ -360,6 +405,8 @@ export function LabelUpdater() {
       }
       // Labels already keep 4–6 px off other disks when placed; only a real overlap backs one.
       const m = own ? 4 : M;
+      // The Light delay line would run through the clock's figures.
+      if (!own && onLight(b)) return true;
       const x0 = b.x - m, y0 = b.y - m, x1 = b.x + b.w + m, y1 = b.y + b.h + m;
       return circles.some((c) => (c.id !== own || c.glow) && Math.hypot(Math.min(Math.max(c.x, x0), x1) - c.x, Math.min(Math.max(c.y, y0), y1) - c.y) < c.r)
         || ring.some((x, i) => i % 2 === 0 && x > x0 && x < x1 && ring[i + 1] > y0 && ring[i + 1] < y1);

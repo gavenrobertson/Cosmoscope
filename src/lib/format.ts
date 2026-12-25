@@ -53,7 +53,7 @@ export function lightTimeWords(sec: number): string {
 export function lightTimeFull(sec: number): string {
   const s = Math.floor(sec);
   if (s >= 3600) return lightTimeWords(sec);
-  return [s >= 60 && count(Math.floor(s / 60), "minute"), s % 60 && count(s % 60, "second")].filter(Boolean).join(" ");
+  return [s >= 60 && count(Math.floor(s / 60), "minute"), s % 60 && count(s % 60, "second")].filter(Boolean).join(" ") || "less than a second";
 }
 
 /**

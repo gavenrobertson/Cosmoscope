@@ -2,7 +2,7 @@ import { lightTimeParts, lightTimeFull, hms, dayPlain } from "../lib/format";
 import { crossing, tickUnit } from "../lib/light";
 import { isCraft, readout } from "../lib/astro";
 import { useMotion } from "../scene/motion";
-import { sourceName, watchCrossing } from "../state/crossing";
+import { crossingNow, sourceName, watchCrossing } from "../state/crossing";
 import { displayTime, setLightDelay, useStore } from "../state/store";
 import { useSecondTick } from "./useNow";
 
@@ -18,7 +18,7 @@ export function LightLayer() {
           <span>Light delay {on ? "on" : "off"}</span>
         </button>
         <p className="sheet-text">{r
-          ? `The line is ${id === "Earth" ? "sunlight" : `${isCraft(id) ? "the signal" : "light"} from ${sourceName(id)}`} on its way to Earth, at its real speed. Each tick left ${tickUnit(r.lightSec).words} after the one ahead.`
+          ? `The line is ${id === "Earth" ? "sunlight" : `${isCraft(id) ? "the signal" : "light"} from ${sourceName(id)}`} on its way to Earth, at its real speed. Each tick left ${tickUnit(r.lightSec).words} after the one ahead. It bends and seems to speed up near the Sun because distances are on a square-root scale.`
           : "Shows the light on its way to Earth, at its real speed."}</p>
         {r && <WatchIt />}
       </div>
@@ -28,8 +28,10 @@ export function LightLayer() {
 
 /** Runs the clock until one pulse has crossed. Under reduced motion, a sentence with the time it would arrive. */
 export function WatchIt() {
-  const still = useMotion() !== "on";
-  return still ? <ArrivesAt /> : <button type="button" className="rail-action" onClick={watchCrossing}>Watch it cross</button>;
+  const still = useMotion() !== "on", id = useStore((s) => s.selected);
+  useStore((s) => s.offsetMs);
+  if (still) return <ArrivesAt />;
+  return crossingNow(id) && <button type="button" className="rail-action" onClick={watchCrossing}>Watch it cross</button>;
 }
 function ArrivesAt() {
   useSecondTick();
@@ -54,7 +56,7 @@ export function CrossingStatus() {
   const c = useStore((s) => s.crossing);
   return (
     <p className="visually-hidden" role="status">
-      {c?.phase === "crossing" && `A pulse has left ${sourceName(c.id)}. The clock is running ${c.speed.toLocaleString("en-US")} times faster. Escape stops it.`}
+      {c?.phase === "crossing" && `A pulse has left ${sourceName(c.id)}. ${c.speed > 1 ? `The clock is running ${c.speed.toLocaleString("en-US")} times faster. ` : ""}Escape stops it.`}
       {c?.phase === "arrived" && `It reached Earth after ${lightTimeFull(c.sec)}.`}
     </p>
   );

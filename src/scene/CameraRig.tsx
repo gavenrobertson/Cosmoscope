@@ -4,10 +4,10 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BODIES, CRAFT_IDS, DAY, isCraft, scenePos, type BodyId, type TargetId } from "../lib/astro";
 import { cssMs } from "../lib/duration";
-import { sourceOf } from "../lib/light";
+import { sourceOf, stream } from "../lib/light";
 import { tokenNumber } from "../lib/oklch";
 import { arrival as wayIn, inbound, settle } from "../state/arrival";
-import { getState } from "../state/store";
+import { displayTime, getState } from "../state/store";
 import { exposure } from "./exposure";
 import { divePath, drift, easeInOut, turnPath, zoomPath } from "./flight";
 import { LOOKS } from "./looks";
@@ -244,36 +244,41 @@ function overviewShift(home: Home, fov: number, width: number, height: number): 
 
 /** A crossing's view: the point looked at, the direction and distance to the camera, and the view shift. */
 interface Watch { target: THREE.Vector3; dir: THREE.Vector3; dist: number; shift: Shift }
-/** How far over the ecliptic a crossing may be seen from. */
-const WATCH_TILTS = [40, 65].map((d) => d * THREE.MathUtils.DEG2RAD);
+/** The least share of the line on screen the first half of the trip should take: less looks like a pulse that won't leave. */
+const EVEN = 0.4;
+/** How far over the ecliptic a crossing may be seen from, or under it: some spacecraft are far to the south. */
+const WATCH_TILTS = [20, 40, 65, -25].map((d) => d * THREE.MathUtils.DEG2RAD);
 /**
  * Both ends of a crossing in the free band, --space-6 clear of its edges for their labels: seen from whichever
- * side shows it largest, unless the Sun would then be in the way, with a lean to the planets' sunlit sides and to
- * the side the camera is on.
+ * side shows the light's path longest, and no part of the trip end on, unless the Sun would then be in the way, with
+ * a lean to the planets' sunlit sides and to the side the camera is on. half is where the light is half way in time.
  */
-function watchFit(ends: { at: THREE.Vector3; radius: number }[], from: THREE.Vector3, fov: number, width: number, height: number): Watch {
+function watchFit(ends: { at: THREE.Vector3; radius: number }[], half: THREE.Vector3, from: THREE.Vector3, fov: number, width: number, height: number): Watch {
   const b = freeBand(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
   const m = Math.min(tokenNumber("--space-6"), (b.x1 - b.x0) / 5, (b.y1 - b.y0) / 5);
   const target = ends[0].at.clone().add(ends[1].at).multiplyScalar(0.5), span = ends[0].at.distanceTo(ends[1].at);
   const pts = ends.flatMap(({ at, radius }) => [0, 1, 2].flatMap((k) => [1, -1].map((s) => { const p = at.clone(); return p.setComponent(k, p.getComponent(k) + s * radius); })));
+  // From far out Earth is right beside the Sun, so it's taken in too, rather than cut off at the edge.
+  if (span > 4 * ends[1].at.length()) pts.push(...[1, -1].map((s) => new THREE.Vector3(0, s * BODIES[0].radius, 0)));
   const near = span / 2 + Math.max(...ends.map((e) => e.radius)) * 2, now = Math.atan2(from.x, from.z);
   let best: Watch | null = null, bestScore = Infinity;
-  for (const tilt of WATCH_TILTS) for (let i = 0; i < 24; i++) {
-    const theta = (i / 24) * 2 * Math.PI, dir = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - tilt, theta);
+  for (const tilt of WATCH_TILTS) for (let i = 0; i < 18; i++) {
+    const theta = (i / 18) * 2 * Math.PI, dir = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - tilt, theta);
     let lo = near, hi = 2500;
-    for (let j = 0; j < 24; j++) {
+    for (let j = 0; j < 16; j++) {
       const mid = Math.sqrt(lo * hi), box = screenBox(pts, mid, fov, width, height, dir, target);
       if (box.x1 - box.x0 <= b.x1 - b.x0 - 2 * m && box.y1 - box.y0 <= b.y1 - b.y0 - 2 * m) hi = mid; else lo = mid;
     }
     const box = screenBox(pts, hi, fov, width, height, dir, target);
     // The Sun on the line, as seen from there: it, and its glow, would hide the light.
     const at = (p: THREE.Vector3) => { pv.copy(p).project(fitCam); return new THREE.Vector2(pv.x * width, pv.y * height).multiplyScalar(0.5); };
-    const [p, q, sun] = [at(ends[0].at), at(ends[1].at), at(ORIGIN)], pq = q.clone().sub(p);
+    const [p, q, sun, mid] = [at(ends[0].at), at(ends[1].at), at(ORIGIN), at(half)], pq = q.clone().sub(p);
     const along = THREE.MathUtils.clamp(sun.clone().sub(p).dot(pq) / Math.max(1e-6, pq.lengthSq()), 0, 1);
+    const first = p.distanceTo(mid), long = first + mid.distanceTo(q), rushed = Math.max(0, 1 - first / long / EVEN); // before p moves
     const off = sun.distanceTo(p.addScaledVector(pq, along)), r = (BODIES[0].radius / fitCam.position.length() / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * (height / 2);
     const hidden = ends[0].at.lengthSq() > 0 && off < 3 * r, turn = Math.abs(THREE.MathUtils.euclideanModulo(theta - now + Math.PI, 2 * Math.PI) - Math.PI);
     const dark = ends.reduce((n, e) => n + (e.radius && e.at.lengthSq() ? 1 + dir.dot(e.at.clone().normalize()) : 0), 0) / 2; // 0 full face, 1 night side
-    const score = hi * (hidden ? 1.6 : 1) * (1 + (0.2 * turn) / Math.PI) * (1 + 0.5 * dark);
+    const score = (1 / Math.max(1, long)) * (1 + 2 * rushed) * (tilt < 0 ? 1.2 : 1) * (hidden ? 1.6 : 1) * (1 + (0.2 * turn) / Math.PI) * (1 + 0.5 * dark);
     if (score < bestScore) { bestScore = score; best = { target, dir, dist: hi, shift: centre(box, b, width, height) }; }
   }
   return best!;
@@ -375,6 +380,14 @@ export function CameraRig() {
     } else home(false, left);
     if (f.inbound && flight.current) Object.assign(flight.current, { inbound: true, k0: inbound.k, hurry: f.hurry });
   }, [camera, size.width, size.height]);
+
+  /** Turns v, the camera from a followed planet, by as much as the Sun's direction there has turned since last time. Whether it did. */
+  function keepLight(spot: THREE.Vector3, v: THREE.Vector3) {
+    const was = lastSun.current, now = (lastSun.current = spot.clone().negate().normalize());
+    if (!was || was.distanceToSquared(now) <= 1e-12) return false;
+    v.applyQuaternion(turn.setFromUnitVectors(was, now));
+    return true;
+  }
 
   /** How far from a followed body the camera frames it, for the canvas as it is now. */
   function followDist(id: TargetId): number {
@@ -536,7 +549,8 @@ export function CameraRig() {
     const id = getState().crossing?.id, from = id && spotOf(sourceOf(id)), earth = spotOf("Earth");
     if (!controls || !id || !from || !earth) return;
     const ends = [sourceOf(id), "Earth" as const].map((e) => ({ at: spotOf(e)!.clone(), radius: isCraft(e) ? 0 : BODIES.find((b) => b.id === e)!.radius * 1.5 }));
-    const w = (watching.current = watchFit(ends, camera.position.clone().sub(controls.target), camera.fov, size.width, size.height));
+    const s = stream(id, displayTime()), half = s ? new THREE.Vector3(...s.at(displayTime().getTime() - s.sec * 500)) : from.clone();
+    const w = (watching.current = watchFit(ends, half, camera.position.clone().sub(controls.target), camera.fov, size.width, size.height));
     controls.maxDistance = Math.max(600, w.dist * 1.5);
     start(w.target.clone(), w.dir.clone().multiplyScalar(w.dist), false, false, dur);
   }
@@ -596,7 +610,12 @@ export function CameraRig() {
     let moved = false;
     if (s.crossing && !watching.current && inbound.k >= 1) { moved = true; frameCrossing(); }
     // It's over: back to the selected body, or the overview, as the clock goes back.
-    else if (!s.crossing && watching.current) { watching.current = null; lastFlight.current = BACK; }
+    else if (!s.crossing && watching.current) {
+      watching.current = null;
+      lastFlight.current = BACK;
+      // A spacecraft the clock has just been taken off the path of: the overview until it returns, as below.
+      if (isCraft(s.selected) && !spot) following.current = true;
+    }
     if (watching.current) want.switched = false;
     else if (s.flight.id !== lastFlight.current && placed) {
       moved = true;
@@ -638,7 +657,9 @@ export function CameraRig() {
       if (wayIn().phase === "arriving") settle();
     }
     // Closest zoom: where the loaded map still gives a texel per pixel (never inside the air, never past the fly-in distance).
-    if (watching.current || (following.current && !sel)) controls.minDistance = 1.2;
+    // A crossing is seen round its middle, which can be beside the Sun, or in it: stay outside.
+    if (watching.current) { const sun = BODIES[0].radius * 1.15, off = watching.current.target.length(); controls.minDistance = off < 3 * sun ? off + sun : 1.2; }
+    else if (following.current && !sel) controls.minDistance = 1.2;
     else if (following.current && sel) {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
@@ -666,7 +687,14 @@ export function CameraRig() {
       // A craft's view changes as the clock moves, so its flight is steered to where that puts it now.
       if (f.follow && spot && !sel) {
         const away = f.toP.clone().sub(f.toT);
-        if (carry(s.selected, spot, away, frame)) { f.zoom = zoomPath(f.start.length(), away.length(), f.fromT.distanceTo(spot)); f.turn = turnPath(f.start, away); }
+        if (carry(s.selected, spot, away, frame)) { f.zoom = zoomPath(f.start.length(), away.length(), f.fromT.distanceTo(spot)); f.turn = turnPath(f.start, away, f.turn); }
+        f.toT.copy(spot);
+        f.toP.copy(spot).add(away);
+      }
+      // A planet's, too, if the clock is gliding: it arrives at the same angle to the Sun as it set out for.
+      if (f.follow && spot && sel) {
+        const away = f.toP.clone().sub(f.toT);
+        if (keepLight(spot, away)) f.turn = turnPath(f.start, away, f.turn);
         f.toT.copy(spot);
         f.toP.copy(spot).add(away);
       }
@@ -694,12 +722,8 @@ export function CameraRig() {
       else {
         // ...and keep the view's angle to the Sun, so scrubbing the ruler shows seasons and
         // spin under the same light instead of swinging to the night side.
-        const sunNow = spot.clone().negate().normalize();
-        if (lastSun.current && lastSun.current.distanceToSquared(sunNow) > 1e-12) {
-          turn.setFromUnitVectors(lastSun.current, sunNow);
-          camera.position.sub(controls.target).applyQuaternion(turn).add(controls.target);
-        }
-        lastSun.current = sunNow;
+        const away = camera.position.clone().sub(controls.target);
+        if (keepLight(spot, away)) camera.position.copy(controls.target).add(away);
       }
     }
     if (moved) camera.lookAt(controls.target);

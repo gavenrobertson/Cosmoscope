@@ -62,11 +62,21 @@ Riding along with the pulse, sound for it, light between two planets, and drawin
 - **Two switches on at once.** With Spacecraft on too, the line adds to an already busy view near the Sun.
 
 ## Done when
-- [ ] Crossing times match Horizons to the second for four bodies, two of them spacecraft
-- [ ] The pulse reaches Earth when the counter says so, for all 16 bodies plus the Sun to Earth
-- [ ] Stopped by Escape, NOW, the ruler, another body and switching off, with the clock where it should be each time
-- [ ] With the layer off, every planet and spacecraft view is as before
+- [x] Crossing times match Horizons to the second for four bodies, two of them spacecraft
+- [x] The pulse reaches Earth when the counter says so, for all 16 bodies plus the Sun to Earth
+- [x] Stopped by Escape, NOW, the ruler, another body and switching off, with the clock where it should be each time
+- [x] With the layer off, every planet and spacecraft view is as before
 - [ ] Keyboard and screen-reader names; the counter isn't read out every second; reduced motion as above
-- [ ] Screenshots at 375 / 768 / 1440: the line, mid-crossing, arrival, the Layers sheet, Voyager 1; flaws fixed
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] Screenshots at 375 / 768 / 1440: the line, mid-crossing, arrival, the Layers sheet, Voyager 1; flaws fixed
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
 - [ ] Fresh code and render review
+
+## Status
+Built 2026-12-25, then changed after a fresh code review and a fresh render review. Differences from the plan:
+- The line is in `--scene-tick` and its ticks in `--ink`: in the planned colours it was fainter than the orbits.
+- The open sheet closes at every width, not just on phones, so nothing covers the crossing.
+- The orbits' day ticks go during a crossing, and a followed spacecraft's year ticks whenever the layer is on.
+- On phones the arrival reads `CROSSED IN 8 MIN 02 S`, and the date goes without its weekday, to clear the View buttons.
+- The switch's text says why the light bends and speeds up.
+- No crossing is offered for light times under 3 seconds, or past the end of a spacecraft's path.
+Horizons agrees to 0.3 s (Mars, Neptune, Voyager 1, Europa Clipper). Not checked: a screen reader, a real phone.

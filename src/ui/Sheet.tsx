@@ -53,6 +53,21 @@ export function Sheet({ title, kicker, children }: { title: string; kicker?: str
       (there ? to : document.querySelector<HTMLElement>(".details-btn") ?? to)?.focus();
     };
   }, [leaving]);
+  // More below the fold: the sheet's bottom line says so, as the rail's does (live.css).
+  useEffect(() => {
+    const box = body.current;
+    if (!box) return;
+    const mark = () => box.parentElement?.classList.toggle("is-folded", box.scrollHeight - box.scrollTop - box.clientHeight > 1);
+    mark();
+    box.addEventListener("scroll", mark, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mark);
+    ro?.observe(box);
+    // Its rows come and go (a switch, photos loading), which the box's own size doesn't show.
+    const watch = new MutationObserver(() => { for (const el of box.children) ro?.observe(el); mark(); });
+    watch.observe(box, { childList: true, subtree: true });
+    for (const el of box.children) ro?.observe(el);
+    return () => { box.removeEventListener("scroll", mark); ro?.disconnect(); watch.disconnect(); };
+  }, []);
   return (
     <div className={`sheet${leaving ? " is-leaving" : ""}`} inert={leaving} role="dialog" aria-modal="false" aria-labelledby="sheet-title" data-obstacle>
       <div className="sheet-head">

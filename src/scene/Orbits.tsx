@@ -90,13 +90,15 @@ export function Orbits() {
       });
       whole.current = inbound.k >= 1;
     }
-    // While a pulse of light crosses, too: it's the thing to watch.
-    closeUp ||= getState().crossing !== null;
+    // While a pulse of light crosses, too, and their ticks go: its own are the ones to read.
+    const crossing = getState().crossing !== null;
+    closeUp ||= crossing;
     registry.closeUp = closeUp;
     const k = motion.reduced ? 1 : 0.08;
     fade.orbit += ((closeUp ? 0.12 : 0.55) - fade.orbit) * k;
-    fade.tick += ((closeUp ? 0.2 : 0.9) - fade.tick) * k;
+    fade.tick += ((crossing ? 0 : closeUp ? 0.2 : 0.9) - fade.tick) * k;
     orbitMat.opacity = fade.orbit * reveal.k.value;
+    if (fade.tick < 0.01) for (const { ticks } of items) ticks.visible = false;
     tickMat.opacity = fade.tick * reveal.k.value * THREE.MathUtils.smoothstep(inbound.k, 0.7, 1);
   });
   return <primitive object={group} />;

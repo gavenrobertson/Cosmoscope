@@ -43,7 +43,8 @@ export const registry: {
   ticks: THREE.LineSegments[];
   /** The year ticks on the followed spacecraft's path. */
   craftTicks: THREE.LineSegments | null;
-  /** The ticks on the Light delay layer's line, and the front of a pulse crossing it (Light.tsx). */
+  /** The Light delay layer (Light.tsx): its line, as pairs of points, its ticks, and the front of a pulse crossing it. */
+  light: { points: Float32Array; pieces: number; version: number; shown: boolean };
   lightTicks: THREE.LineSegments | null;
   pulse: THREE.Vector3;
   /** The camera is close to a body: the other orbits, and the spacecraft's paths, step back (Orbits). */
@@ -57,7 +58,7 @@ export const registry: {
 } = {
   bodies: {},
   crafts: Object.fromEntries(CRAFT_IDS.map((id) => [id, { position: new THREE.Vector3(), flying: false, shown: false, marker: null }])) as unknown as Record<CraftId, CraftHandle>,
-  labels: {}, mark: null, ticks: [], craftTicks: null, lightTicks: null, pulse: new THREE.Vector3(), closeUp: false, camera: null, canvasHost: null, controls: null, endFlight: () => {},
+  labels: {}, mark: null, ticks: [], craftTicks: null, light: { points: new Float32Array(0), pieces: 0, version: 0, shown: false }, lightTicks: null, pulse: new THREE.Vector3(), closeUp: false, camera: null, canvasHost: null, controls: null, endFlight: () => {},
 };
 
 /** Where something is now, or null while it isn't in the scene. */
