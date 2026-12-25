@@ -78,5 +78,6 @@ Built 2026-12-25, then changed after a fresh code review and a fresh render revi
 - The orbits' day ticks go during a crossing, and a followed spacecraft's year ticks whenever the layer is on.
 - On phones the arrival reads `CROSSED IN 8 MIN 02 S`, and the date goes without its weekday, to clear the View buttons.
 - The switch's text says why the light bends and speeds up.
+- After a second fresh check: nothing hides the light's path, and both ends always have their names. Measured on 21 crossings on 25 Dec 2026, every planet and spacecraft at least once. The fixes were tested, not reviewed again.
 - No crossing is offered for light times under 3 seconds, or past the end of a spacecraft's path.
 Horizons agrees to 0.3 s (Mars, Neptune, Voyager 1, Europa Clipper). Not checked: a screen reader, a real phone.

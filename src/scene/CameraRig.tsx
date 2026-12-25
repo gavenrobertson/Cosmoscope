@@ -4,10 +4,11 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BODIES, CRAFT_IDS, DAY, isCraft, scenePos, type BodyId, type TargetId } from "../lib/astro";
 import { cssMs } from "../lib/duration";
-import { sourceOf, stream } from "../lib/light";
+import { lineTimes, sourceOf, span, stream } from "../lib/light";
 import { tokenNumber } from "../lib/oklch";
 import { arrival as wayIn, inbound, settle } from "../state/arrival";
 import { displayTime, getState } from "../state/store";
+import { enlarge } from "./Body";
 import { exposure } from "./exposure";
 import { divePath, drift, easeInOut, turnPath, zoomPath } from "./flight";
 import { LOOKS } from "./looks";
@@ -244,16 +245,19 @@ function overviewShift(home: Home, fov: number, width: number, height: number): 
 
 /** A crossing's view: the point looked at, the direction and distance to the camera, and the view shift. */
 interface Watch { target: THREE.Vector3; dir: THREE.Vector3; dist: number; shift: Shift }
+/** How clear of another body the light's path stays, in the body's radii. */
+const SHY = 1.4;
 /** The least share of the line on screen the first half of the trip should take: less looks like a pulse that won't leave. */
 const EVEN = 0.4;
 /** How far over the ecliptic a crossing may be seen from, or under it: some spacecraft are far to the south. */
 const WATCH_TILTS = [20, 40, 65, -25].map((d) => d * THREE.MathUtils.DEG2RAD);
 /**
  * Both ends of a crossing in the free band, --space-6 clear of its edges for their labels: seen from whichever
- * side shows the light's path longest, and no part of the trip end on, unless the Sun would then be in the way, with
- * a lean to the planets' sunlit sides and to the side the camera is on. half is where the light is half way in time.
+ * side shows the light's path longest, with no part of the trip end on and nothing in front of it, with
+ * a lean to the planets' sunlit sides and to the side the camera is on. path is points along it, evenly spaced; half is
+ * where the light is half way in time; others are the bodies that could hide it.
  */
-function watchFit(ends: { at: THREE.Vector3; radius: number }[], half: THREE.Vector3, from: THREE.Vector3, fov: number, width: number, height: number): Watch {
+function watchFit(ends: { at: THREE.Vector3; radius: number }[], path: THREE.Vector3[], half: THREE.Vector3, others: { at: THREE.Vector3; radius: number }[], from: THREE.Vector3, fov: number, width: number, height: number): Watch {
   const b = freeBand(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
   const m = Math.min(tokenNumber("--space-6"), (b.x1 - b.x0) / 5, (b.y1 - b.y0) / 5);
   const target = ends[0].at.clone().add(ends[1].at).multiplyScalar(0.5), span = ends[0].at.distanceTo(ends[1].at);
@@ -270,15 +274,17 @@ function watchFit(ends: { at: THREE.Vector3; radius: number }[], half: THREE.Vec
       if (box.x1 - box.x0 <= b.x1 - b.x0 - 2 * m && box.y1 - box.y0 <= b.y1 - b.y0 - 2 * m) hi = mid; else lo = mid;
     }
     const box = screenBox(pts, hi, fov, width, height, dir, target);
-    // The Sun on the line, as seen from there: it, and its glow, would hide the light.
     const at = (p: THREE.Vector3) => { pv.copy(p).project(fitCam); return new THREE.Vector2(pv.x * width, pv.y * height).multiplyScalar(0.5); };
-    const [p, q, sun, mid] = [at(ends[0].at), at(ends[1].at), at(ORIGIN), at(half)], pq = q.clone().sub(p);
-    const along = THREE.MathUtils.clamp(sun.clone().sub(p).dot(pq) / Math.max(1e-6, pq.lengthSq()), 0, 1);
-    const first = p.distanceTo(mid), long = first + mid.distanceTo(q), rushed = Math.max(0, 1 - first / long / EVEN); // before p moves
-    const off = sun.distanceTo(p.addScaledVector(pq, along)), r = (BODIES[0].radius / fitCam.position.length() / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * (height / 2);
-    const hidden = ends[0].at.lengthSq() > 0 && off < 3 * r, turn = Math.abs(THREE.MathUtils.euclideanModulo(theta - now + Math.PI, 2 * Math.PI) - Math.PI);
+    const [p, q, mid] = [at(ends[0].at), at(ends[1].at), at(half)], first = p.distanceTo(mid), long = first + mid.distanceTo(q);
+    const rushed = Math.max(0, 1 - first / long / EVEN), turn = Math.abs(THREE.MathUtils.euclideanModulo(theta - now + Math.PI, 2 * Math.PI) - Math.PI);
+    // The share of the path behind another body, as seen from there.
+    const eye = fitCam.position, covers = others.map((o) => { const to = o.at.clone().sub(eye), d = to.length();
+      const px = (o.radius / d / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * (height / 2); // drawn larger from far off
+      return { to, d, angle: Math.asin(Math.min(1, (o.radius * enlarge(px) * SHY) / d)) };
+    });
+    const hidden = path.filter((v) => { pv.copy(v).sub(eye); return covers.some((c) => pv.length() > c.d && pv.angleTo(c.to) < c.angle); }).length / path.length;
     const dark = ends.reduce((n, e) => n + (e.radius && e.at.lengthSq() ? 1 + dir.dot(e.at.clone().normalize()) : 0), 0) / 2; // 0 full face, 1 night side
-    const score = (1 / Math.max(1, long)) * (1 + 2 * rushed) * (tilt < 0 ? 1.2 : 1) * (hidden ? 1.6 : 1) * (1 + (0.2 * turn) / Math.PI) * (1 + 0.5 * dark);
+    const score = (1 / Math.max(1, long)) * (1 + 2 * rushed) * (tilt < 0 ? 1.2 : 1) * (1 + 8 * hidden) * (1 + (0.2 * turn) / Math.PI) * (1 + 0.5 * dark);
     if (score < bestScore) { bestScore = score; best = { target, dir, dist: hi, shift: centre(box, b, width, height) }; }
   }
   return best!;
@@ -549,8 +555,14 @@ export function CameraRig() {
     const id = getState().crossing?.id, from = id && spotOf(sourceOf(id)), earth = spotOf("Earth");
     if (!controls || !id || !from || !earth) return;
     const ends = [sourceOf(id), "Earth" as const].map((e) => ({ at: spotOf(e)!.clone(), radius: isCraft(e) ? 0 : BODIES.find((b) => b.id === e)!.radius * 1.5 }));
-    const s = stream(id, displayTime()), half = s ? new THREE.Vector3(...s.at(displayTime().getTime() - s.sec * 500)) : from.clone();
-    const w = (watching.current = watchFit(ends, half, camera.position.clone().sub(controls.target), camera.fov, size.width, size.height));
+    const t = displayTime(), s = stream(id, t), half = s ? new THREE.Vector3(...s.at(t.getTime() - s.sec * 500)) : from.clone();
+    const path: THREE.Vector3[] = [];
+    if (s) {
+      const pts = lineTimes(s, t, 64).map((left) => new THREE.Vector3(...s.at(left))), step = span(s, t.getTime()) / 40;
+      for (let i = 1; i < pts.length; i++) for (let n = Math.ceil(pts[i].distanceTo(pts[i - 1]) / step), j = 0; j < n; j++) path.push(pts[i - 1].clone().lerp(pts[i], j / n));
+    }
+    const others = BODIES.filter((b) => b.id !== sourceOf(id) && b.id !== "Earth").map((b) => ({ at: spotOf(b.id) ?? new THREE.Vector3(), radius: b.radius }));
+    const w = (watching.current = watchFit(ends, path, half, others, camera.position.clone().sub(controls.target), camera.fov, size.width, size.height));
     controls.maxDistance = Math.max(600, w.dist * 1.5);
     start(w.target.clone(), w.dir.clone().multiplyScalar(w.dist), false, false, dur);
   }

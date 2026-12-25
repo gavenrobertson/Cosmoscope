@@ -95,7 +95,7 @@ function fadeIn(m: THREE.ShaderMaterial) {
  * largest, Mercury smallest), small windows get smaller globes, and it lets go smoothly as the camera
  * closes in: from 16 px up a body is drawn true. Near a conjunction, neighbouring inner planets can overlap.
  */
-const enlarge = (px: number) => Math.max(1, 4 / Math.sqrt(px));
+export const enlarge = (px: number) => Math.max(1, 4 / Math.sqrt(px));
 
 function buildBody(def: BodyDef, maps: Overview) {
   const look = LOOKS[def.id];

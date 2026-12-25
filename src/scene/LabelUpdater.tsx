@@ -286,7 +286,7 @@ export function LabelUpdater() {
     };
     const onTick = new Set<HTMLElement>();
 
-    // While a pulse of light crosses, Earth is where it's going: its label comes next, and no spacecraft beside it keeps it off.
+    // While a pulse of light crosses, Earth is where it's going: its label comes next, and both ends always have their names.
     const flown = getState().crossing, goal: TargetId | null = flown ? "Earth" : null;
     // ...and once it has left, the two ends' labels stay where they were put, for as long as they fit there.
     if (!flown || flown.phase === "framing") st.kept.clear();
@@ -321,8 +321,9 @@ export function LabelUpdater() {
       const others = placed.slice();
       if (markBox && id !== selected && !(isCraft(id) && markBox.w > 100 && on(markBox))) others.push(markBox);
       for (const [d, b] of disks) if (d !== id && !((isCraft(id) || (d === "Sun" && crossing)) && on(b))) others.push(b);
-      for (const [d, m] of markers) if (d !== id && (id !== goal || d === selected)) others.push({ x: m.x - MARKER, y: m.y - MARKER, w: 2 * MARKER, h: 2 * MARKER });
-      const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + gap.x && b.x + b.w + gap.x > q.x && b.y < q.y + q.h + gap.y && b.y + b.h + gap.y > q.y);
+      const unmarked = others.slice(); // the places left if a spacecraft's marker may sit on the label
+      for (const [d, m] of markers) if (d !== id) for (const list of d === selected ? [others, unmarked] : [others]) list.push({ x: m.x - MARKER, y: m.y - MARKER, w: 2 * MARKER, h: 2 * MARKER });
+      const hits = (b: Box, list = others) => list.some((q) => b.x < q.x + q.w + gap.x && b.x + b.w + gap.x > q.x && b.y < q.y + q.h + gap.y && b.y + b.h + gap.y > q.y);
       const edge = id === goal ? 4 : gap.edge;
       const fits = (b: Box) => b.x >= edge && b.y >= 0 && b.x + b.w <= W - edge && b.y + b.h <= H;
       // Above right, above left, below right, below left; then the same without the value. First
@@ -333,7 +334,7 @@ export function LabelUpdater() {
       const full = fullWidth.get(el) ?? 80, short = (el.firstElementChild as HTMLElement | null)?.offsetWidth || full;
       let box: Box | null = null, left = false, below = false, isShort = false;
       const ends = goal !== null && (id === goal || id === selected), kept = st.kept.get(id);
-      // While a pulse crosses, nothing covers its line, except an end with no other place: its name alone, over as little as it can.
+      // While a pulse crosses, nothing covers its line, except an end with no other place (below).
       place: for (const pass of ["kept", "clear", "any"]) {
         if (pass === "kept" && kept === undefined) continue;
         for (const w of full === short ? [full] : [full, short]) {
@@ -346,15 +347,22 @@ export function LabelUpdater() {
           }
         }
       }
-      if (!box && ends) {
+      // Then the least of the line covered; then the same with a marker on it; then anywhere clear of the panels, the
+      // other labels and the planets themselves, if not of their glow or of a marker.
+      const solid = () => [...placed, ...PRIORITY.flatMap((d) => {
+        const p = d !== id && disks.has(d) ? project(registry.bodies[d]!.group.position) : null, r = p ? diskRadius(registry.bodies[d]!) : 0;
+        return p ? [{ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }] : [];
+      })];
+      if (!box && ends) for (const list of [others, unmarked, solid()]) {
         let least = Infinity;
         for (const [l, b] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-          const c = { x: l ? mx - gx - short : mx + gx, y: b ? my + gy : my - hh - gy, w: short, h: hh }, over = fits(c) && !hits(c) ? lightUnder(c) : Infinity;
+          const c = { x: l ? mx - gx - short : mx + gx, y: b ? my + gy : my - hh - gy, w: short, h: hh }, over = fits(c) && !hits(c, list) ? lightUnder(c) : Infinity;
           if (over < least) { least = over; box = c; left = l; below = b; isShort = short !== full; }
         }
+        if (box) { if (list !== others) onTick.add(el); break; } // backed, whatever is behind it
       }
       // The followed spacecraft always has its name: centred over or under its bracket if there's no room beside it.
-      const centred = !box && isCraft(id) && id === selected;
+      const centred = !box && ((isCraft(id) && id === selected) || ends);
       if (centred) {
         // ...and over a planet, backed, if it's passing one with no sky near enough.
         place: for (const clear of [true, false]) for (const w of [full, short]) {
