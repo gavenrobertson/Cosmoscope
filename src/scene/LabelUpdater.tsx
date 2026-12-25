@@ -80,7 +80,7 @@ export function LabelUpdater() {
       if (h) { put(h.group.position.x); put(h.group.position.y); put(h.group.position.z); put(h.glowScale); }
     }
     for (const id of CRAFT_IDS) { const c = registry.crafts[id]; put(c.flying ? 1 : 0); put(c.position.x); put(c.position.y); put(c.position.z); }
-    const tickSets = registry.craftTicks ? [...registry.ticks, registry.craftTicks] : registry.ticks;
+    const tickSets = [...registry.ticks, registry.craftTicks, registry.lightTicks].filter((t) => t !== null);
     for (const t of tickSets) { put(t.visible ? 1 : 0); put((t.geometry.getAttribute("position") as THREE.BufferAttribute | undefined)?.version ?? -1); put(t.geometry.drawRange.count); }
     const rectOf = (el: HTMLElement) => { const r = el.getBoundingClientRect(); put(r.left); put(r.top); put(r.width); put(r.height); };
     put(obstacles.length); obstacles.forEach(rectOf);
@@ -256,7 +256,9 @@ export function LabelUpdater() {
     };
     const onTick = new Set<HTMLElement>();
 
-    for (const id of [selected, ...LABELS.filter((p) => p !== selected)]) {
+    // While a pulse of light crosses, Earth is where it's going: its label comes next, and no spacecraft beside it keeps it off.
+    const goal: TargetId | null = getState().crossing ? "Earth" : null;
+    for (const id of new Set<TargetId>([selected, ...(goal ? [goal] : []), ...LABELS])) {
       const el = registry.labels[id];
       const h = isCraft(id) ? undefined : registry.bodies[id];
       const at = isCraft(id) ? markers.get(id) : h && project(h.group.position);
@@ -287,9 +289,10 @@ export function LabelUpdater() {
       const others = placed.slice();
       if (markBox && id !== selected && !(isCraft(id) && markBox.w > 100 && on(markBox))) others.push(markBox);
       for (const [d, b] of disks) if (d !== id && !((isCraft(id) || (d === "Sun" && crossing)) && on(b))) others.push(b);
-      for (const [d, m] of markers) if (d !== id) others.push({ x: m.x - MARKER, y: m.y - MARKER, w: 2 * MARKER, h: 2 * MARKER });
+      for (const [d, m] of markers) if (d !== id && (id !== goal || d === selected)) others.push({ x: m.x - MARKER, y: m.y - MARKER, w: 2 * MARKER, h: 2 * MARKER });
       const hits = (b: Box) => others.some((q) => b.x < q.x + q.w + gap.x && b.x + b.w + gap.x > q.x && b.y < q.y + q.h + gap.y && b.y + b.h + gap.y > q.y);
-      const fits = (b: Box) => b.x >= gap.edge && b.y >= 0 && b.x + b.w <= W - gap.edge && b.y + b.h <= H;
+      const edge = id === goal ? 4 : gap.edge;
+      const fits = (b: Box) => b.x >= edge && b.y >= 0 && b.x + b.w <= W - edge && b.y + b.h <= H;
       // Above right, above left, below right, below left; then the same without the value. First
       // only places clear of the day ticks, then any place (backed, below).
       const hh = el.offsetHeight || 16;

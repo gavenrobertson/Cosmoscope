@@ -9,6 +9,7 @@ import { inbound } from "../state/arrival";
 import { reveal } from "./exposure";
 import { motion } from "./motion";
 import { registry } from "./registry";
+import { pixel, writeTick } from "./ticks";
 
 const YEAR = 365.25;
 /** Each step along a path is at most this share of the time it would take to cross to the Sun, or this many days. */
@@ -75,7 +76,8 @@ export function SpacecraftPaths() {
       t.moved = end;
       pos.needsUpdate = true;
       line.geometry.setDrawRange(start, end - start + 1);
-      if (own) { drawTicks(built, id, day, camera as THREE.PerspectiveCamera, size.height); built.tickMat.opacity = Math.min(1, mat.opacity * 2); ticked = true; }
+      // Not beside the light's own ticks while a pulse crosses.
+      if (own && !getState().crossing) { drawTicks(built, id, day, camera as THREE.PerspectiveCamera, size.height); built.tickMat.opacity = Math.min(1, mat.opacity * 2); ticked = true; }
     }
     built.ticks.visible = ticked;
   });
@@ -99,7 +101,7 @@ function build() {
   return { group, tracks, colors, years, ticks, tickMat, tickPos, fade: Object.fromEntries(CRAFT_IDS.map((id) => [id, 0])) as Record<CraftId, number>, drawn: "" };
 }
 
-const at: [number, number, number] = [0, 0, 0], tick = new THREE.Vector3(), eye = new THREE.Vector3(), toCraft = new THREE.Vector3();
+const at: [number, number, number] = [0, 0, 0], eye = new THREE.Vector3(), toCraft = new THREE.Vector3();
 /** A tick for each year since launch: as long on screen from anywhere, square to the path as it's seen, and none inside the selection bracket. */
 function drawTicks(built: ReturnType<typeof build>, id: CraftId, day: number, camera: THREE.PerspectiveCamera, height: number) {
   const from = built.tracks[id].days[0], years = Math.min(MOST_TICKS, Math.floor((day - from) / YEAR)), craft = registry.crafts[id].position;
@@ -111,15 +113,13 @@ function drawTicks(built: ReturnType<typeof build>, id: CraftId, day: number, ca
     const t = from + y * YEAR, p = new THREE.Vector3(...kmToScene(craftKm(id, t)!, at));
     marks.push({ p, along: new THREE.Vector3(...kmToScene(craftKm(id, t - 0.5)!, at)).sub(p).normalize() });
   }
-  const arr = built.tickPos.array as Float32Array, px = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height; // the angle of one pixel
+  const arr = built.tickPos.array as Float32Array, px = pixel(camera, height);
   toCraft.copy(craft).sub(camera.position);
   let n = 0;
   for (const { p, along } of marks.slice(0, years)) {
     eye.copy(p).sub(camera.position);
     if (eye.angleTo(toCraft) < TICK_CLEAR * px) continue;
-    tick.copy(along).cross(eye).setLength((TICK / 2) * px * eye.length());
-    p.toArray(arr, n * 3); p.toArray(arr, n * 3 + 3);
-    for (let k = 0; k < 3; k++) { arr[n * 3 + k] += tick.getComponent(k); arr[n * 3 + 3 + k] -= tick.getComponent(k); }
+    writeTick(arr, n, p, along, camera, px, TICK);
     n += 2;
   }
   built.tickPos.needsUpdate = true;

@@ -8,7 +8,7 @@ import { Headline } from "../ui/Headline";
 import { Sheet, useSheet } from "../ui/Sheet";
 import { PhotoGrid } from "../ui/Photos";
 import { DayTable } from "../ui/DayTable";
-import { Placeholder } from "../ui/Placeholder";
+import { CrossingStatus, LightLayer, WatchIt } from "../ui/LightLayer";
 import { ViewControls } from "../ui/ViewControls";
 import { CraftGap, CraftSource, SpacecraftLayer, useCraftGap } from "../ui/SpacecraftLayer";
 import { isCraft, type CraftId } from "../lib/astro";
@@ -41,11 +41,12 @@ export function LiveSky() {
       <Clock />
       <p className="scale-note label-mono reveal" style={{ ["--i" as string]: 3 }} data-backing>{SCALE_NOTE}</p>
       <NowRuler />
+      <CrossingStatus />
       {sheet === "layers" && (
         <Sheet title="Layers">
           <MotionSwitch />
           <SpacecraftLayer />
-          <Placeholder name="Light delay" note="Toggle: pulse from the selected body to Earth at true relative speed" />
+          <LightLayer />
         </Sheet>
       )}
       {sheet === "details" && <DetailsSheet />}
@@ -63,7 +64,7 @@ function DetailsSheet() {
       {/* At every width: the rail shows only the readouts (docs/plans/rail-redesign.md). */}
       {isCraft(selected) ? <CraftDetails id={selected} /> : (
         <>
-          <Headline id={selected} />
+          <div className="headline-block"><Headline id={selected} /><WatchIt /></div>
           <PhotoGrid key={selected} id={selected} />
           <DayTable id={selected} />
         </>
@@ -77,7 +78,7 @@ function CraftDetails({ id }: { id: CraftId }) {
   const gap = useCraftGap(id);
   return (
     <>
-      {gap === null ? <Headline id={id} /> : <CraftGap text={gap} />}
+      {gap === null ? <div className="headline-block"><Headline id={id} /><WatchIt /></div> : <CraftGap text={gap} />}
       <CraftSource id={id} />
       <DayTable id={id} />
     </>

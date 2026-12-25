@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { BODIES, DAY, scenePos } from "../lib/astro";
 import { tokenColor } from "../lib/oklch";
-import { displayTime } from "../state/store";
+import { displayTime, getState } from "../state/store";
 import { inbound } from "../state/arrival";
 import { reveal } from "./exposure";
 import { motion } from "./motion";
@@ -90,6 +90,8 @@ export function Orbits() {
       });
       whole.current = inbound.k >= 1;
     }
+    // While a pulse of light crosses, too: it's the thing to watch.
+    closeUp ||= getState().crossing !== null;
     registry.closeUp = closeUp;
     const k = motion.reduced ? 1 : 0.08;
     fade.orbit += ((closeUp ? 0.12 : 0.55) - fade.orbit) * k;

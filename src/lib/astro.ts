@@ -48,6 +48,14 @@ export function scenePos(id: BodyId, date: Date): [number, number, number] {
   return [v.x * k, v.z * k, -v.y * k];
 }
 
+/** Heliocentric position in km (ecliptic of J2000), or null for a spacecraft outside its path. */
+export function helioKm(id: TargetId, date: Date): [number, number, number] | null {
+  if (id === "Sun") return [0, 0, 0];
+  if (isCraft(id)) return craftKm(id, craftDay(date));
+  const v = A.RotateVector(EQJ_ECL, A.HelioVector(id as A.Body, date));
+  return [v.x * AU_KM, v.y * AU_KM, v.z * AU_KM];
+}
+
 /** Heliocentric ecliptic km to scene units, on the same scale. */
 export function kmToScene([x, y, z]: readonly [number, number, number], out: [number, number, number] = [0, 0, 0]) {
   const r = Math.hypot(x, y, z), k = sceneRadius(r / AU_KM) / r;

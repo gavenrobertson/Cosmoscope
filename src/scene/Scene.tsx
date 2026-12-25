@@ -7,6 +7,7 @@ import { selectBody, useStore } from "../state/store";
 import { Bodies, DetailDirector } from "./Body";
 import { Sky } from "./Sky";
 import { Orbits } from "./Orbits";
+import { Light } from "./Light";
 import { SpacecraftPaths } from "./Spacecraft";
 import { Clockwork } from "./Clockwork";
 import { CameraRig } from "./CameraRig";
@@ -113,6 +114,7 @@ export function Scene() {
             <Bodies />
             <Orbits />
             <SpacecraftPaths />
+            <Light />
             <DetailDirector selected={selected} />
           </Suspense>
         </Contain>
@@ -123,7 +125,7 @@ export function Scene() {
         <Effects />
       </Canvas>
     </div>
-    <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. The Fly to list travels to a planet. The Layers sheet has the spacecraft.</p>
+    <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. The Fly to list travels to a planet. The Layers sheet has the spacecraft and the light delay.</p>
     {/* Shown only while the view has keyboard focus: a ring round the free band, with the keys. */}
     <div className="scene-focus" aria-hidden="true">
       {/* The arrows in the body face: the mono face has no ← →, and its fallback drew them half size. */}

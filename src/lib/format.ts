@@ -49,6 +49,13 @@ export function lightTimeWords(sec: number): string {
   return [h && count(h, "hour"), m % 60 && count(m % 60, "minute")].filter(Boolean).map((t) => String(t).replace(" ", "\u00a0")).join(" ") || "less than a minute";
 }
 
+/** Light time in words to the second under an hour: "8 minutes 2 seconds", "24 hours 3 minutes". */
+export function lightTimeFull(sec: number): string {
+  const s = Math.floor(sec);
+  if (s >= 3600) return lightTimeWords(sec);
+  return [s >= 60 && count(Math.floor(s / 60), "minute"), s % 60 && count(s % 60, "second")].filter(Boolean).join(" ");
+}
+
 /**
  * Range rate in mi/s or km/s: two decimals under 1, one from there up, chosen after rounding so
  * the digit count doesn't jump at 1. Closing or receding from the sign; a rate that rounds to

@@ -144,6 +144,9 @@
 .clock-state { color: var(--ink); }
 .clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
 
+/* The counter during a crossing is shorter on phones, where the View buttons are beside it. */
+.clock-narrow { display: none; }
+
 /* Above the View buttons, with the rail's width, so its panel shares the rail's left and right edges; the
    panel ends --space-3 above the buttons. Always backed, like the rail: stars otherwise sit in its 11 px text. */
 .scale-note {
@@ -188,6 +191,7 @@
   grid-row: 1; grid-column: 2; z-index: 1; display: flex; align-items: center; justify-content: flex-end;
   padding: 0 var(--space-4); min-width: 13ch; background: var(--bg-raised); border-left: 1px solid var(--line);
 }
+.ruler-offset[hidden] { display: none; }
 .ruler-wrap.is-now .ruler-offset { visibility: hidden; }
 /* Flush with the screen edges: draw the focus ring inside, where it can't be clipped. */
 .ruler:focus-visible, .ruler-btn:focus-visible { outline-offset: -4px; }
@@ -232,6 +236,7 @@
 }
 /* The headline sentence: the lead clause in ink (DESIGN.md Type). */
 .headline { font: 400 16px/1.5 var(--font-body); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.headline-block { display: grid; justify-items: start; gap: var(--space-2); }
 .headline-lead, .sheet-text.about-lead { color: var(--ink); }
 .sheet-section { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .credits { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
@@ -321,7 +326,8 @@
   .rail .photo-row { display: none; }
   .clock { bottom: calc(var(--ruler-h) + var(--space-3)); }
   .clock[data-backing]::after { border-bottom-width: 0; } /* the ruler's top line is its edge */
-  .ruler-offset, .scale-note { display: none; }
+  .ruler-offset, .scale-note, .clock-wide { display: none; }
+  .clock-narrow { display: inline; }
   /* Three rows of two at the right inset, the bottom level with the clock's, right of its digits. */
   .view-controls { bottom: calc(var(--ruler-h) + var(--space-3)); grid-template-columns: repeat(2, var(--space-5)); }
   .ruler-btn { padding: 0 var(--space-3); letter-spacing: 0.2em; }

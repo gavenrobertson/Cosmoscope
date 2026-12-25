@@ -8,6 +8,12 @@ import { loadPaths } from "../lib/spacecraft";
 export type View = "sky" | "mars";
 export type Sheet = null | "about" | "details" | "layers";
 
+/**
+ * One pulse of light on its way to Earth (src/state/crossing.ts). framing: the camera draws back. crossing: it left at
+ * `left` (the clock's time, in ms) and takes `sec`, with the clock running `speed` times faster. arrived: it's there.
+ */
+export interface Crossing { id: TargetId; phase: "framing" | "crossing" | "arrived"; left: number; sec: number; speed: number }
+
 export interface State {
   view: View;
   selected: TargetId;
@@ -17,8 +23,9 @@ export interface State {
   sheet: Sheet;
   /** The photo the Details sheet opens at, from the rail's thumbnails; null opens it at the top. */
   photo: number | null;
-  /** The Layers sheet's switches. Spacecraft is remembered; off until the visitor turns it on (docs/plans/spacecraft-layer.md). */
+  /** The Layers sheet's switches. Both are remembered, and off until the visitor turns them on (docs/plans/spacecraft-layer.md, light-delay.md). */
   layers: { spacecraft: boolean; lightDelay: boolean };
+  crossing: Crossing | null;
   /** The spacecraft's paths: fetched the first time the layer is on. */
   crafts: "idle" | "loading" | "ready" | "failed";
   /** Sound on (src/audio/engine.ts). Remembered between visits; off until the visitor turns it on. */
@@ -34,6 +41,7 @@ export interface State {
 const motionOff = (() => { try { return localStorage.getItem("cosmoscope.motion") === "off"; } catch { return false; } })();
 if (motionOff && typeof document !== "undefined") document.documentElement.dataset.motion = "off";
 
+function isOn(key: string) { try { return localStorage.getItem(key) === "on"; } catch { return false; } }
 let state: State = {
   view: "sky",
   selected: "Mars",
@@ -41,9 +49,10 @@ let state: State = {
   offsetMs: 0,
   sheet: null,
   photo: null,
-  layers: { spacecraft: (() => { try { return localStorage.getItem("cosmoscope.spacecraft") === "on"; } catch { return false; } })(), lightDelay: false },
+  layers: { spacecraft: isOn("cosmoscope.spacecraft"), lightDelay: isOn("cosmoscope.light") },
+  crossing: null,
   crafts: "idle",
-  sound: (() => { try { return localStorage.getItem("cosmoscope.sound") === "on"; } catch { return false; } })(),
+  sound: isOn("cosmoscope.sound"),
   units: (() => { try { return localStorage.getItem("cosmoscope.units") === "metric" ? "metric" : "imperial"; } catch { return "imperial"; } })(),
   motionOff,
 };
@@ -103,6 +112,11 @@ export function setSpacecraft(on: boolean) {
   setState({ layers: { ...state.layers, spacecraft: on } });
   if (on) loadCrafts();
   else if (isCraft(state.selected)) selectBody("Sun");
+}
+/** The Light delay switch. */
+export function setLightDelay(on: boolean) {
+  try { localStorage.setItem("cosmoscope.light", on ? "on" : "off"); } catch { /* private mode: this visit only */ }
+  setState({ layers: { ...state.layers, lightDelay: on } });
 }
 
 export function selectBody(id: TargetId, travel = true, instant = false) {

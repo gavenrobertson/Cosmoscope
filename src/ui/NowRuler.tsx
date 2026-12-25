@@ -15,6 +15,8 @@ export function NowRuler() {
   const offset = useStore((s) => s.offsetMs);
   const layersOpen = useStore((s) => s.sheet === "layers");
   const isNow = offset === 0;
+  // During a crossing the clock says how far it has run (Clock.tsx).
+  const crossing = useStore((s) => s.crossing !== null);
 
   useEffect(() => {
     const el = ruler.current!, cv = canvas.current!, ctx = cv.getContext("2d")!, box = offsetBox.current!;
@@ -136,7 +138,7 @@ export function NowRuler() {
         <span className="needle" aria-hidden="true" />
       </div>
       <p className="visually-hidden" id="ruler-keys">Arrow keys move one day, with Shift 30 days. Page Up and Page Down move a year. Home returns to now.</p>
-      <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true">{isNow ? "" : offsetText(offset)}</p>
+      <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true" hidden={crossing}>{isNow ? "" : offsetText(offset)}</p>
       <button type="button" className="ruler-btn" aria-expanded={layersOpen} onClick={() => setState({ sheet: "layers" })}>Layers</button>
       <button type="button" className="ruler-btn now-btn" onClick={() => glideTo(0)}>Now</button>
     </section>

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { BODIES, CRAFT_IDS, DAY, isCraft, scenePos, type BodyId, type TargetId } from "../lib/astro";
 import { cssMs } from "../lib/duration";
+import { sourceOf } from "../lib/light";
 import { tokenNumber } from "../lib/oklch";
 import { arrival as wayIn, inbound, settle } from "../state/arrival";
 import { getState } from "../state/store";
@@ -63,6 +64,8 @@ interface Flight {
   from: Shift; to: Shift;
 }
 const HURRY = 7;
+/** lastFlight, when the view is to go back to the selected body: a flight, even if a link first cut to it. */
+const BACK = -2;
 /** The overview waits this long, in ms, for the clock to stop passing launches. */
 const SETTLED = 400;
 /** How far past a spacecraft the camera stops: this share of its distance from the Sun, and never inside a planet it's passing. */
@@ -179,13 +182,14 @@ function orbitOf(id: BodyId) {
 }
 const fitCam = new THREE.PerspectiveCamera();
 const pv = new THREE.Vector3();
-/** Where the points land on a canvas with no view shift, seen from dir × dist looking at the Sun. */
-function screenBox(pts: THREE.Vector3[], dist: number, fov: number, width: number, height: number): Rect {
+const ORIGIN = new THREE.Vector3();
+/** Where the points land on a canvas with no view shift, seen from dir × dist looking at a point (the Sun). */
+function screenBox(pts: THREE.Vector3[], dist: number, fov: number, width: number, height: number, dir = HOME_DIR, target = ORIGIN): Rect {
   fitCam.fov = fov;
   fitCam.aspect = width / height;
   fitCam.updateProjectionMatrix();
-  fitCam.position.copy(HOME_DIR).multiplyScalar(dist);
-  fitCam.lookAt(0, 0, 0);
+  fitCam.position.copy(dir).multiplyScalar(dist).add(target);
+  fitCam.lookAt(target);
   fitCam.updateMatrixWorld();
   const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
   for (const p of pts) {
@@ -238,6 +242,43 @@ function overviewShift(home: Home, fov: number, width: number, height: number): 
   return b && centre(screenBox(home.pts, home.dist, fov, width, height), b, width, height);
 }
 
+/** A crossing's view: the point looked at, the direction and distance to the camera, and the view shift. */
+interface Watch { target: THREE.Vector3; dir: THREE.Vector3; dist: number; shift: Shift }
+/** How far over the ecliptic a crossing may be seen from. */
+const WATCH_TILTS = [40, 65].map((d) => d * THREE.MathUtils.DEG2RAD);
+/**
+ * Both ends of a crossing in the free band, --space-6 clear of its edges for their labels: seen from whichever
+ * side shows it largest, unless the Sun would then be in the way, with a lean to the planets' sunlit sides and to
+ * the side the camera is on.
+ */
+function watchFit(ends: { at: THREE.Vector3; radius: number }[], from: THREE.Vector3, fov: number, width: number, height: number): Watch {
+  const b = freeBand(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
+  const m = Math.min(tokenNumber("--space-6"), (b.x1 - b.x0) / 5, (b.y1 - b.y0) / 5);
+  const target = ends[0].at.clone().add(ends[1].at).multiplyScalar(0.5), span = ends[0].at.distanceTo(ends[1].at);
+  const pts = ends.flatMap(({ at, radius }) => [0, 1, 2].flatMap((k) => [1, -1].map((s) => { const p = at.clone(); return p.setComponent(k, p.getComponent(k) + s * radius); })));
+  const near = span / 2 + Math.max(...ends.map((e) => e.radius)) * 2, now = Math.atan2(from.x, from.z);
+  let best: Watch | null = null, bestScore = Infinity;
+  for (const tilt of WATCH_TILTS) for (let i = 0; i < 24; i++) {
+    const theta = (i / 24) * 2 * Math.PI, dir = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - tilt, theta);
+    let lo = near, hi = 2500;
+    for (let j = 0; j < 24; j++) {
+      const mid = Math.sqrt(lo * hi), box = screenBox(pts, mid, fov, width, height, dir, target);
+      if (box.x1 - box.x0 <= b.x1 - b.x0 - 2 * m && box.y1 - box.y0 <= b.y1 - b.y0 - 2 * m) hi = mid; else lo = mid;
+    }
+    const box = screenBox(pts, hi, fov, width, height, dir, target);
+    // The Sun on the line, as seen from there: it, and its glow, would hide the light.
+    const at = (p: THREE.Vector3) => { pv.copy(p).project(fitCam); return new THREE.Vector2(pv.x * width, pv.y * height).multiplyScalar(0.5); };
+    const [p, q, sun] = [at(ends[0].at), at(ends[1].at), at(ORIGIN)], pq = q.clone().sub(p);
+    const along = THREE.MathUtils.clamp(sun.clone().sub(p).dot(pq) / Math.max(1e-6, pq.lengthSq()), 0, 1);
+    const off = sun.distanceTo(p.addScaledVector(pq, along)), r = (BODIES[0].radius / fitCam.position.length() / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * (height / 2);
+    const hidden = ends[0].at.lengthSq() > 0 && off < 3 * r, turn = Math.abs(THREE.MathUtils.euclideanModulo(theta - now + Math.PI, 2 * Math.PI) - Math.PI);
+    const dark = ends.reduce((n, e) => n + (e.radius && e.at.lengthSq() ? 1 + dir.dot(e.at.clone().normalize()) : 0), 0) / 2; // 0 full face, 1 night side
+    const score = hi * (hidden ? 1.6 : 1) * (1 + (0.2 * turn) / Math.PI) * (1 + 0.5 * dark);
+    if (score < bestScore) { bestScore = score; best = { target, dir, dist: hi, shift: centre(box, b, width, height) }; }
+  }
+  return best!;
+}
+
 /** Home framing, flights to the selected body, following it through time, and the view offset. */
 export function CameraRig() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -249,6 +290,8 @@ export function CameraRig() {
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   const flight = useRef<Flight | null>(null);
   const following = useRef(false);
+  // The view of a crossing, while one is being watched (src/state/crossing.ts).
+  const watching = useRef<Watch | null>(null);
   const lastFlight = useRef(-1);
 
   const shift = useRef<Shift>({ x: 0, y: 0 });
@@ -279,6 +322,7 @@ export function CameraRig() {
     camera.updateProjectionMatrix();
   };
   const rest = (follow: boolean): Shift => {
+    if (watching.current) return watching.current.shift;
     if (follow) return { x: shiftX(size.width), y: band(size.width, size.height).shift };
     const home = homeFit.current && overviewShift(homeFit.current, camera.fov, size.width, size.height);
     return home ?? { x: shiftX(size.width), y: tokenNumber("--scene-shift-y") };
@@ -305,6 +349,7 @@ export function CameraRig() {
   };
   useEffect(() => {
     const f = flight.current;
+    if (watching.current) { frameCrossing(cssMs("--dur-reveal")); return; }
     // An overview nobody has moved is framed again for the new size.
     if (!f && !following.current && homeAt.current && camera.position.distanceToSquared(homeAt.current) < 1e-6) { home(true); return; }
     // A followed body nobody has zoomed (the camera still at the distance it was framed at) is framed again for
@@ -486,6 +531,16 @@ export function CameraRig() {
     homeAt.current = HOME_DIR.clone().multiplyScalar(dist);
   }
 
+  /** Both ends of the crossing in view, for as long as it's watched. */
+  function frameCrossing(dur?: number) {
+    const id = getState().crossing?.id, from = id && spotOf(sourceOf(id)), earth = spotOf("Earth");
+    if (!controls || !id || !from || !earth) return;
+    const ends = [sourceOf(id), "Earth" as const].map((e) => ({ at: spotOf(e)!.clone(), radius: isCraft(e) ? 0 : BODIES.find((b) => b.id === e)!.radius * 1.5 }));
+    const w = (watching.current = watchFit(ends, camera.position.clone().sub(controls.target), camera.fov, size.width, size.height));
+    controls.maxDistance = Math.max(600, w.dist * 1.5);
+    start(w.target.clone(), w.dir.clone().multiplyScalar(w.dist), false, false, dur);
+  }
+
   /** Whether the clock has carried a spacecraft the overview took in out of the free band. */
   function strayed() {
     const b = homeFit.current?.crafts && freeBand(size.width, size.height);
@@ -539,18 +594,22 @@ export function CameraRig() {
     if (want.switched && ids === framed.current && (!want.on || s.crafts === "ready")) want.switched = false;
     // OrbitControls aimed the camera earlier this frame; anything below that moves it re-aims at the end.
     let moved = false;
-    if (s.flight.id !== lastFlight.current && placed) {
+    if (s.crossing && !watching.current && inbound.k >= 1) { moved = true; frameCrossing(); }
+    // It's over: back to the selected body, or the overview, as the clock goes back.
+    else if (!s.crossing && watching.current) { watching.current = null; lastFlight.current = BACK; }
+    if (watching.current) want.switched = false;
+    else if (s.flight.id !== lastFlight.current && placed) {
       moved = true;
-      const first = lastFlight.current === -1;
+      const first = lastFlight.current === -1, instant = s.flight.instant && lastFlight.current !== BACK;
       lastFlight.current = s.flight.id;
       // First load goes home, unless a ?body= link asked for a body (instant flight). Flight 0 is the
       // page's own opening view: a body picked before the scene was ready is a later flight, so it's flown to.
-      if (s.selected === "Sun" || s.flight.id === 0) home(first || s.flight.instant);
+      if (s.selected === "Sun" || s.flight.id === 0) home(first || instant);
       else {
         const dist = followDist(s.selected);
         const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : new THREE.Vector3().setFromSpherical(craftFrame(s.selected, spot).at);
         flyDist.current = dist;
-        start(spot.clone(), dir.multiplyScalar(dist), true, s.flight.instant);
+        start(spot.clone(), dir.multiplyScalar(dist), true, instant);
         if (!sel) lastCraft.current = craftFrame(s.selected, spot);
       }
     }
@@ -559,7 +618,7 @@ export function CameraRig() {
     // A spacecraft picked for a day it isn't flying: nothing to follow, so the overview until the clock gets there.
     else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && following.current) { moved = true; home(false); }
     // Someone following a spacecraft the clock has just taken off its path: the same, and back to it when it returns.
-    else if (following.current && isCraft(s.selected) && !spot && s.crafts === "ready") { moved = true; home(false); lastFlight.current = -2; }
+    else if (following.current && isCraft(s.selected) && !spot && s.crafts === "ready") { moved = true; home(false); lastFlight.current = BACK; }
     // Someone following a planet stays with it, whatever the switch does.
     else if (following.current) want.switched = false;
     // The overview draws back to take in every spacecraft that's flying, or closes in again: at the switch, and if
@@ -579,7 +638,7 @@ export function CameraRig() {
       if (wayIn().phase === "arriving") settle();
     }
     // Closest zoom: where the loaded map still gives a texel per pixel (never inside the air, never past the fly-in distance).
-    if (following.current && !sel) controls.minDistance = 1.2;
+    if (watching.current || (following.current && !sel)) controls.minDistance = 1.2;
     else if (following.current && sel) {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
