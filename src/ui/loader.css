@@ -73,7 +73,7 @@
     .loader-line { transition: transform var(--dur-reveal) linear, opacity var(--dur-reveal) var(--ease); }
     /* Earth drops away first, then the clock goes to its place (Loader.tsx), so it never crosses it. */
     .is-away .loader-earth { transition: transform calc(var(--dur-glide) * 0.75) var(--ease), visibility 0s calc(var(--dur-glide) * 0.75); }
-    .is-away .earth-sun { transition: opacity var(--dur-panel) var(--ease); }
+    .is-away .earth-sun { transition: opacity var(--dur-panel) var(--ease), transform var(--dur-panel) var(--ease); }
     .loader-sky { transition: opacity calc(var(--dur-glide) * 0.75) var(--ease); }
   }
   @keyframes loader-in { from { opacity: 0; } }
@@ -81,3 +81,4 @@
 .is-away .loader-earth { transform: translateY(135%) scale(1.2); visibility: hidden; }
 /* The Sun first: the scene has its own. */
 .is-away :is(.loader-sky, .loader-line, .earth-sun) { opacity: 0; }
+.is-away .earth-sun { transform: scale(0.2); }

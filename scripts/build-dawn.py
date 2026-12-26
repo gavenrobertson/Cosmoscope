@@ -26,6 +26,8 @@ VIEWS = {
 CUTS = {"wide": (1920, 730, 1824, 67, 74, 46), "tall": (840, 933, 1026, 56, 68, 38)}
 # The tall cut reaches much further south: here it would end in Antarctica, a flat white shape.
 TALL_LAT = {"australia": -10, "newzealand": -16}
+# How much of the clouds' thinnest veil goes: it ends in straight lines where the map's satellite passes meet.
+VEIL = {"west": 0.3, "east": 0.2}
 EYE = 53  # degrees from the middle of the globe up to that latitude
 
 BLUE = np.array([0.22, 0.5, 1.0], np.float32)  # Rayleigh-scattered light, as in the scene's air shell
@@ -64,8 +66,8 @@ def earth(view, cut, maps):
     Y, Z = y * np.cos(tip) + z * np.sin(tip), z * np.cos(tip) - y * np.sin(tip)
     u, v = (np.radians(lon) + np.arctan2(x, Z)) / (2 * np.pi) + 0.5, 0.5 - np.arcsin(np.clip(Y, -1, 1)) / np.pi
     lights, ground, cloud = (sample(m, u, v) for m in maps)
-    # Without its thinnest veil, which ends in straight lines where the map's satellite passes meet.
-    cloud = np.clip((cloud[..., :1] ** (1 / 2.2) - 0.08) / 0.92, 0, 1) ** 1.5
+    veil = VEIL.get(view, 0.08)
+    cloud = np.clip((cloud[..., :1] ** (1 / 2.2) - veil) / (1 - veil), 0, 1) ** 1.5
     disc = np.clip((1 - r) * R + 0.5, 0, 1)[..., None]
     air = np.exp(-np.clip(r - 1, 0, None)[..., None] / 0.0085) * (1 - disc)
     mu = z[..., None]
