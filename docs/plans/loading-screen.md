@@ -1,6 +1,6 @@
 # Plan: a new loading screen
 
-**Status:** Dawn is built. Different from the plan: eleven views, not eight (midsummer needed more); each pair of pictures is 110 to 163 KB on a phone and 142 to 242 KB on a desktop, and the Sun's glow adds 25 KB to either; the Sun rises from behind Earth's edge, not on it. Not checked: smoothness on a real phone, Safari and Firefox, a screen reader.
+**Status:** Dawn is built. Different from the plan: eleven views, not eight (midsummer needed more); each pair of pictures is 110 to 155 KB on a phone and 142 to 242 KB on a desktop, and the Sun's glow adds 25 KB to either; the Sun rises from behind Earth's edge, not on it. Not checked: smoothness on a real phone, Safari and Firefox, a screen reader.
 
 Playable demo of three directions: Dawn, Line-up, Clock (link in chat). This plan is for **Dawn**, the recommended one.
 
@@ -41,4 +41,4 @@ The first thing a visitor sees should already be space, not a gauge. Today it's 
 - [x] The clock and logo end exactly on the page's own
 - [x] Reduced motion, the 12 s limit, no WebGL and offline each checked
 - [x] `scripts/slop-scan.sh` clean, Defaults and bans checked by eye
-- [ ] A fresh code review and a fresh render review
+- [x] A fresh code review and a fresh render review, then a third fresh pass over the fixes
