@@ -105,6 +105,9 @@ function Dial({ waiting, away, progress }: { waiting: boolean; away: boolean; pr
         el.animate([{ scale: 1 }, { scale }], { duration: glide * 0.6, easing, fill: "both" }),
       );
     }
+    // Browsers drop a finished animation once another covers the same property, even one that only adds to it:
+    // without this the mark would jump back to the middle as it lands.
+    glides.forEach((g) => g.persist());
     // A new window size moves the page's own: these go straight to where they are now.
     const place = () => {
       glides.forEach((g) => g.cancel());
