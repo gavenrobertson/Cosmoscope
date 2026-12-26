@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { DAY } from "../lib/astro";
+import { DAY } from "../lib/day";
 import { MONTHS, offsetText, offsetWords } from "../lib/format";
 import { cssToken, tokenNumber } from "../lib/oklch";
 import { glideTo, stopGlide } from "../state/glide";

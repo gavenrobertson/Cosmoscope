@@ -37,8 +37,6 @@
 
   --clock-size: clamp(84px, 15vw, 236px);
   --mark: 28px;
-  --mark-large: 12vmin;
-  --dial: 92vmin;
 
   /* Scene framing, read by the renderer: how far out the home view frames (scene
      units), and how far to shift the scene's center into the space the UI leaves free

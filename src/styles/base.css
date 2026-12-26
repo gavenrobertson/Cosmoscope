@@ -32,15 +32,18 @@ a { color: inherit; }
 .placeholder > .ph-name { font: 400 11px/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink); }
 .placeholder > .ph-note { font: 400 11px/1.4 var(--font-mono); color: var(--ink-soft); }
 
-/* The wordmark: the masthead's and the loading screen's, which become one. */
+/* The logo: the masthead's, and the loading screen's in the same place. */
 .brand { font: 500 13px/1 var(--font-body); text-transform: uppercase; letter-spacing: 0.34em; text-decoration: none; }
-a.brand { display: flex; align-items: center; gap: var(--space-3); }
-@media (max-width: 767px) { .brand { font-size: 11px; letter-spacing: 0.28em; } a.brand { gap: var(--space-2); } }
+.brand { display: flex; align-items: center; gap: var(--space-3); }
+@media (max-width: 767px) { .brand { font-size: 11px; letter-spacing: 0.28em; gap: var(--space-2); } }
 
 /* The oversized clock's digits: the page's (live.css) and the loading screen's (loader.css), which become one. */
 .clock-time {
   display: block; font: 300 var(--clock-size)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
   letter-spacing: -0.005em; color: var(--ink);
+  /* The face has about 0.1em of space above its numerals: take it out of the top margin, so the gaps
+     the eye sees are the scale's (20 px date to digits, 12 px digits to state) at every size. */
+  margin: calc(var(--space-4) - 0.1em) 0 var(--space-3) -0.04em;
 }
 
 .visually-hidden {

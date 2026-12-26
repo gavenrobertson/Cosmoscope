@@ -5,6 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Cosmoscope</title>
+  <script>
+    // The loading screen's Earth (docs/DESIGN.md Motion), before the app's own code: of the views
+    // scripts/build-dawn.py draws, the one where the Sun is closest to rising now, its night picture first.
+    {
+      const root = document.documentElement;
+      // The remembered Motion switch, before anything draws (src/state/store.ts reads the same key).
+      try { if (localStorage.getItem("cosmoscope.motion") === "off") root.dataset.motion = "off"; } catch { /* storage blocked */ }
+      const VIEWS = { europe: [12, 39], gulf: [50, 32], india: [80, 24], china: [114, 32], australia: [147, -28], newzealand: [172, -24], hawaii: [-145, 24], west: [-112, 36], east: [-80, 36], brazil: [-43, -14], africa: [-3, 12] };
+      const wrap = (deg) => ((((deg + 180) % 360) + 360) % 360) - 180;
+      window.dawn = () => {
+        const now = new Date(), day = (now - Date.UTC(now.getUTCFullYear(), 0, 1)) / 864e5, tilt = 0.409 * Math.sin((2 * Math.PI * (day - 80)) / 365);
+        const wait = ([lon, lat]) => { // degrees between the Sun's hour angle there and its angle at sunrise
+          const rise = (Math.acos(Math.max(-1, Math.min(1, -Math.tan((lat * Math.PI) / 180) * Math.tan(tilt)))) * 180) / Math.PI;
+          return Math.abs(wrap((day % 1) * 360 - 180 + lon + rise));
+        };
+        const view = Object.keys(VIEWS).sort((a, b) => wait(VIEWS[a]) - wait(VIEWS[b]))[0], cut = matchMedia("(max-width: 767px)").matches ? "tall" : "wide";
+        const show = (part) => {
+          for (const c of ["wide", "tall"]) root.style.setProperty(`--${part}-${c}`, `url(/dawn/${view}-${part}-${c}.webp)`);
+          const picture = new Image();
+          if (part === "night") picture.fetchPriority = "high";
+          picture.src = `/dawn/${view}-${part}-${cut}.webp`;
+          return picture.decode().then(() => root.classList.add(`has-${part}`), () => {}); // without it, a plain dark sky
+        };
+        const night = show("night");
+        window.dawning = [night, night.then(() => show("day"))]; // the night picture has the connection to itself
+      };
+      if (/^\/mars\/*$/.test(location.pathname)) root.dataset.noLoader = "";
+      else window.dawn();
+      // The first script itself didn't arrive, and nothing else can say so. Once it runs, it answers for the rest (src/main.tsx).
+      addEventListener("error", (e) => {
+        if (window.started || e.target.type !== "module" || !e.target.src?.startsWith(location.origin)) return;
+        const box = document.getElementById("loader");
+        box.className = "loader-failed";
+        box.setAttribute("role", "alert");
+        box.innerHTML = "<p>Cosmoscope didn’t load.</p><button type=\"button\" class=\"label-mono\">Reload</button>";
+        box.lastChild.onclick = () => location.reload();
+      }, true);
+    }
+  </script>
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -12,7 +51,22 @@
 </head>
 <body>
   <div id="root"></div>
+  <!-- The loading screen's still part. src/ui/Loader.tsx adds the clock and takes it all away. The mark is SMALL in src/lib/mark.ts. -->
+  <div id="loader" class="loader">
+    <div class="loader-sky"></div>
+    <div class="loader-earth" aria-hidden="true">
+      <div class="earth-night"></div>
+      <div class="earth-day"><div></div></div>
+      <div class="earth-sky"><div class="earth-sun"></div></div>
+    </div>
+    <div class="loader-line" aria-hidden="true"></div>
+    <p class="loader-brand brand" aria-hidden="true">
+      <svg class="logo-mark" viewBox="0 0 96 96"><path class="mark-line" d="M7 27V7H27M69 7H89V27M89 69V89H69M27 89H7V69" stroke-width="8" /><circle class="mark-lit" cx="48" cy="48" r="21" /></svg>
+      Cosmoscope
+    </p>
+  </div>
   <noscript>
+    <style>#loader { display: none; }</style>
     <h1>Cosmoscope</h1>
     <p>A real-time 3D solar system explorer built on NASA/JPL open data. The planets' positions are computed in your browser, so it needs JavaScript turned on.</p>
     <p>Not affiliated with or endorsed by NASA.</p>

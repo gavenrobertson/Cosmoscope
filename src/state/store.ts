@@ -1,7 +1,8 @@
 // App state shared by the DOM UI and the 3D scene. The scene reads it every frame
 // with getState() (no React re-render); the UI subscribes with useStore().
 import { useSyncExternalStore } from "react";
-import { DAY, isCraft, type TargetId } from "../lib/astro";
+import { isCraft, type TargetId } from "../lib/astro";
+import { DAY } from "../lib/day";
 import type { Units } from "../lib/format";
 import { loadPaths } from "../lib/spacecraft";
 

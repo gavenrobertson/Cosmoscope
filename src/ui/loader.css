@@ -1,94 +1,83 @@
-/* The loading screen (docs/DESIGN.md Motion): a dial of the year round the clock. */
-@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --open { syntax: "<number>"; inherits: false; initial-value: 1; }
-
-/* The page's clock follows the window's width and the dial its shorter side, so in a wide, short window the digits
-   would cross the seconds ring. Eight of them fit inside it up to 24vmin. */
-.loader { --loader-clock: min(var(--clock-size), 24vmin); position: fixed; z-index: 10; inset: 0; overflow: hidden; display: grid; place-items: center; }
+/* The loading screen (docs/DESIGN.md Motion): Earth's edge by night, and sunrise crossing it as the files arrive.
+   Its still part is in index.html, so it shows before any script; Loader.tsx sets --p, the share that's in. */
+.loader { --p: 0; position: fixed; z-index: 10; inset: 0; overflow: hidden; }
+[data-no-loader] .loader { display: none; }
 .loader.is-away { pointer-events: none; }
-.loader > * { grid-area: 1 / 1; position: relative; } /* over the backdrop, which is positioned */
-.loader > .loader-sky { position: absolute; inset: 0; background: var(--bg); }
+.loader > * { position: absolute; }
+.loader-sky { inset: 0; background: var(--bg); }
+.loader-brand { top: 0; left: var(--inset); height: var(--masthead-h); }
 
-.loader-failed { place-content: center; justify-items: center; gap: var(--space-4); }
-.loader-failed > * { grid-area: auto; max-width: 30em; margin-inline: var(--inset); text-align: center; }
+/* The page's clock block, high in the dark sky: a date line, the digits and a state line (base.css .clock-time). */
+.loader-now { top: calc(var(--masthead-h) + var(--space-4)); left: var(--inset); }
+.loader { --loader-now: calc(2 * 1.3 * 11px + 0.7 * var(--clock-size) + var(--space-4) + var(--space-3)); }
+.loader-now .clock-time { color: var(--accent); }
+.loader-pct { color: var(--ink); }
+.loader-now.is-now .loader-state { color: var(--accent); }
+
+/* Earth on the page's bottom edge, or lower where the window is short: its edge, 8 % down the picture (5 % on
+   phones), stays under the clock. */
+.loader-earth {
+  --earth-w: max(100vw, 1200px, min(140svh, 187vw)); --earth-h: calc(var(--earth-w) * 730 / 1920); --edge: 0.08;
+  left: calc(50% - var(--earth-w) / 2); width: var(--earth-w); height: var(--earth-h);
+  top: max(100svh - var(--earth-h), var(--masthead-h) + 2 * var(--space-4) + var(--loader-now) - var(--edge) * var(--earth-h));
+  transform-origin: 50% 100%; transform: translateY(calc((1 - var(--p)) * var(--rise, 0%))); opacity: 0;
+}
+:is(.has-night, .has-day) .loader-earth { opacity: 1; }
+.loader-earth > * { position: absolute; inset: 0; }
+.earth-night, .earth-day > div { background: var(--night-wide) 0 0 / 100% 100%; }
+/* The day picture stands still behind a soft-edged window that slides in from the east. Both move by transform
+   alone, so the light keeps going while the scene compiles and nothing else can. */
+.loader-earth > .earth-day { left: -70%; mask-image: linear-gradient(102deg, transparent 16%, var(--ink) 34%); transform: translateX(calc((1 - var(--p)) * 100%)); opacity: 0; }
+.has-day .loader-earth > .earth-day { opacity: 1; }
+.earth-day > div { position: absolute; inset: 0 0 0 auto; width: calc(100% / 1.7); background-image: var(--day-wide); transform: translateX(calc((1 - var(--p)) * -170%)); }
+/* The sky over the globe: a mask cuts the Sun off along the globe's edge, so it rises from behind it. The globe's
+   radius and the height of its middle are the pictures' (scripts/build-dawn.py CUTS), as shares of their width. */
+.loader-earth { --globe: 0.95; --middle: 0.985; --sun: 0.46; --sun-x: 0.85; --sun-y: 0.268; }
+.loader-earth > .earth-sky {
+  --over: calc(0.25 * var(--earth-w)); inset: calc(-1 * var(--over));
+  mask-image: radial-gradient(circle at 50% calc(var(--over) + var(--middle) * var(--earth-w)), transparent calc(var(--globe) * var(--earth-w)), var(--ink) calc(var(--globe) * var(--earth-w) + 1px));
+}
+.earth-sun {
+  position: absolute; left: calc(var(--over) + var(--sun-x) * var(--earth-w)); top: calc(var(--over) + var(--earth-h) * var(--sun-y));
+  width: calc(var(--sun) * var(--earth-w)); aspect-ratio: 1; translate: -50% -50%; background: url(/dawn/sun.webp) 0 0 / 100% 100%;
+  transform: translateY(calc(var(--p) * -2%)) scale(calc(min(1, var(--p) * 8) * (0.35 + 0.65 * var(--p))));
+}
+
+/* Along the ruler's top edge, where the page draws its own line. */
+.loader-line { left: 0; right: 0; bottom: calc(var(--ruler-h) - 1px); height: 1px; background: var(--ink); box-shadow: 0 1px var(--bg); /* over white cloud */ transform-origin: 0 50%; transform: scaleX(var(--p)); }
+
+/* The picture is wider than the window here: the Sun sits nearer the middle, still on Earth's edge. */
+@media (max-width: 1023px), (max-aspect-ratio: 11/10) { .loader-earth { --sun-x: 0.724; --sun-y: 0.162; } }
+@media (max-width: 767px) {
+  .loader-earth { --earth-w: max(100vw, 60svh); --earth-h: calc(var(--earth-w) * 933 / 840); --edge: 0.05; --globe: 1.2214; --middle: 1.288; --sun: 0.8; --sun-x: 0.8; --sun-y: 0.0935; }
+  .earth-night { background-image: var(--night-tall); }
+  .earth-day > div { background-image: var(--day-tall); }
+}
+@media (max-width: 359px) { .loader-what { display: none; } }
+
+/* The page's own logo and clock stay hidden until these have landed on them. */
+:root[data-loader] :is(.clock > *, .masthead .brand) { opacity: 0; }
+
+.loader-failed { position: fixed; z-index: 10; inset: 0; background: var(--bg); display: grid; place-content: center; justify-items: center; gap: var(--space-4); }
+.loader-failed > * { max-width: 30em; margin-inline: var(--inset); text-align: center; }
 .loader-failed button { padding: var(--space-3); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.dial { position: relative; width: var(--dial); aspect-ratio: 1; }
-.dial > * { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.dial path { fill: none; stroke: var(--ink-faint); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-/* The dial opens from today both ways round. The lit ticks fill clockwise with the files that are in. */
-.dial-ticks:not(.dial-lit) { stroke: var(--line); }
-.dial-year, .dial-seconds {
-  mask-image: conic-gradient(from calc(var(--open) * -180deg), var(--ink) calc(var(--open) * 360deg), transparent 0);
-}
-.dial .dial-lit { stroke: var(--ink); }
-.dial .dial-lit { mask-image: conic-gradient(var(--ink) calc(var(--p) * 360deg), transparent 0); mask-clip: no-clip; }
-.dial .dial-today { stroke: var(--accent); stroke-width: 2px; }
-.dial .dial-seconds .is-past { stroke: var(--accent); }
-.dial-months span { position: absolute; transform: translate(-50%, -50%); }
-
-/* Between the seconds ring and the clock, on the dial's vertical axis. */
-.loader-brand {
-  transform: translateY(calc(var(--loader-clock) * -0.5 - var(--space-6)));
-}
-/* Over the wordmark: --lift is from the clock's box to the mark, past the wordmark. The mark takes what's left under
-   the seconds ring (36vmin from the centre), less --space-3. Placed with top, not transform: the glide's scale would
-   shrink that too. */
-.loader-mark {
-  --lift: calc(var(--space-6) + var(--space-4));
-  --mark: min(var(--mark-large), 36vmin - var(--loader-clock) * 0.5 - var(--lift) - var(--space-3));
-  width: var(--mark); height: var(--mark); transform-origin: 0 0;
-  top: calc(var(--loader-clock) * -0.5 - var(--lift) - var(--mark) / 2);
-}
-.loader-mark .logo-mark { position: absolute; inset: 0; }
-.loader-mark .logo-mark:last-child { opacity: 0; }
-.loader-clock.clock-time { margin: 0; font-size: var(--loader-clock); transform-origin: 0 0; color: var(--accent); }
-.loader-status { transform: translateY(calc(var(--loader-clock) * 0.5 + var(--space-6))); }
-.loader-pct { display: inline-block; min-width: 5ch; color: var(--ink); text-align: right; }
-
-:root[data-loader] :is(.clock .clock-time, .masthead .brand) { opacity: 0; }
-
-/* Small dials: the month names would sit on the seconds ring, and so would the loading line. */
-@media (max-width: 767px), (max-height: 699px) { .dial-months { display: none; } }
-@media (max-width: 359px), (max-height: 560px) { .loader-what { display: none; } }
-/* Phones, and windows too short for the clock, the logo and the ring at full spacing. */
-@media (max-width: 767px), (max-height: 767px) {
-  .loader-brand { transform: translateY(calc(var(--loader-clock) * -0.5 - var(--space-4))); }
-  .loader-mark { --lift: calc(var(--space-4) + var(--space-3)); }
-  .loader-status { transform: translateY(calc(var(--loader-clock) * 0.5 + var(--space-4))); }
-}
-
-/* Motion off: the dial stands open and fills in steps, then it's gone. */
+/* Motion off: Earth stands still, the light moves in steps, then it's gone. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="off"]) {
-    .dial { animation: dial-in var(--dur-glide) var(--ease) both; }
-    .dial-year, .dial-seconds { animation: dial-open var(--dur-glide) var(--ease) both; }
-    /* The planet turns into the light, then the brackets come up and close on it. They wait because the dial is still
-       small at first, and its ring would cross them. */
-    .loader-mark .mark-frame { animation: mark-close var(--dur-glide) var(--ease) both; }
-    .loader-mark .mark-globe { animation: mark-turn var(--dur-glide) var(--ease) both; }
-    /* Fades go on the shapes, not the svgs: the svgs' opacity is the swap's. */
-    .loader-mark .mark-globe > * { animation: loader-in var(--dur-reveal) var(--ease) both; }
-    .loader-mark .mark-frame > * { animation: loader-in var(--dur-reveal) var(--ease) calc(var(--dur-glide) * 0.4) both; }
-    /* The small mark comes up first, then the full one's wider planet fades from round it, so the logo never dims. */
-    .loader-mark .logo-mark { transition: opacity calc(var(--dur-glide) * 0.3) var(--ease) calc(max(var(--dur-glide) * 0.2, var(--drawing)) + var(--dur-glide) * 0.3); }
-    .loader-mark .logo-mark:last-child { transition-delay: max(var(--dur-glide) * 0.2, var(--drawing)); }
-    .dial-lit { transition: --p var(--dur-reveal) var(--ease); }
-    .dial-months, .loader-brand, .loader-status, .loader-clock { animation: loader-in var(--dur-reveal) var(--ease) both; }
-    /* Through the dial: the inner ring is nearer, so it passes first. */
-    .loader-sky { transition: opacity var(--dur-glide) var(--ease); }
-    .dial > * { transition: scale var(--dur-glide) var(--ease), opacity var(--dur-glide) var(--ease); }
-    .loader-status { transition: opacity var(--dur-panel) var(--ease); }
-    .is-away .dial > * { scale: 3.5; opacity: 0; }
-    .is-away .dial > .dial-seconds { scale: 6; }
+    .loader-now { animation: loader-in var(--dur-reveal) var(--ease) both; }
+    /* Linear, the one exception to --ease: the light follows the files, and easing each step would make it stutter. */
+    .loader-earth { --rise: 8%; transition: transform var(--dur-reveal) linear, opacity var(--dur-reveal) var(--ease); }
+    .earth-day { transition: transform var(--dur-reveal) linear, opacity var(--dur-reveal) var(--ease); }
+    .earth-day > div, .earth-sun { transition: transform var(--dur-reveal) linear; }
+    .loader-line { transition: transform var(--dur-reveal) linear, opacity var(--dur-reveal) var(--ease); }
+    /* Earth drops away first, then the clock goes to its place (Loader.tsx), so it never crosses it. */
+    .is-away .loader-earth { transition: transform calc(var(--dur-glide) * 0.75) var(--ease), visibility 0s calc(var(--dur-glide) * 0.75); }
+    .is-away .earth-sun { transition: opacity var(--dur-panel) var(--ease); }
+    .loader-sky { transition: opacity calc(var(--dur-glide) * 0.75) var(--ease); }
   }
-  @keyframes dial-in { from { scale: 0.86; } }
-  @keyframes dial-open { from { --open: 0; } }
-  @keyframes mark-close { from { scale: 1.2; } }
-  @keyframes mark-turn { from { rotate: -180deg; scale: 0.5; } }
   @keyframes loader-in { from { opacity: 0; } }
 }
-.is-away .loader-sky { opacity: 0; }
-.is-away .loader-mark .logo-mark { opacity: 0; }
-.is-away .loader-mark .logo-mark:last-child { opacity: 1; }
-.is-away .loader-status { opacity: 0; animation: none; }
+.is-away .loader-earth { transform: translateY(135%) scale(1.2); visibility: hidden; }
+/* The Sun first: the scene has its own. */
+.is-away :is(.loader-sky, .loader-line, .earth-sun) { opacity: 0; }

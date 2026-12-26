@@ -6,7 +6,6 @@ import { CRAFT_IDS, craftDay, craftKm, isCraft, type CraftId } from "./spacecraf
 export const AU_KM = 149597870.7;
 export const C_KMS = 299792.458;
 const EQJ_ECL = A.Rotation_EQJ_ECL();
-export const DAY = 86400000;
 
 export type BodyId = "Sun" | "Mercury" | "Venus" | "Earth" | "Mars" | "Jupiter" | "Saturn" | "Uranus" | "Neptune";
 

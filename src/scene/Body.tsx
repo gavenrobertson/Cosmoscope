@@ -2,12 +2,13 @@ import { use, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import * as A from "astronomy-engine";
-import { BODIES, DAY, isCraft, siderealHours, type BodyDef, type BodyId, type TargetId } from "../lib/astro";
+import { BODIES, isCraft, siderealHours, type BodyDef, type BodyId, type TargetId } from "../lib/astro";
+import { DAY } from "../lib/day";
 import { displayTime, useStore } from "../state/store";
 import { LOOKS, DEG, eqToScene, poleToScene, ringGeometry, colorKey } from "./looks";
 import { planetMaterial, cloudMaterial, ringMaterial, atmosphereMaterial, coronaMaterial, coronaReach, bindSpace, setNormalMap } from "./shaders";
 import { cloudDrift, motion } from "./motion";
-import { fileIn, inbound } from "../state/arrival";
+import { fileGot, fileIn, inbound } from "../state/arrival";
 import { exposure, reveal, sceneReady } from "./exposure";
 import { initTextures, loadMap, loadPng, releaseMap, pickTier, hasMap, isMissing, maxTier, sharpDistance, OVERVIEW } from "./textures";
 import { registry, type DetailLevel } from "./registry";
@@ -27,8 +28,8 @@ function loadOverview(gl: THREE.WebGLRenderer) {
   const maps = initTextures(gl).then(async () => {
     const month = displayTime().getUTCMonth();
     const keys = BODIES.map((b) => colorKey(b.id, month));
-    const counted = <T,>(k: string, map: Promise<T>) => map.finally(() => fileIn(k)); // the loading dial counts these
-    const tier = (k: string) => counted(k, loadMap(k, pickTier(k, OVERVIEW)));
+    const counted = <T,>(k: string, map: Promise<T>) => map.finally(() => fileIn(k)); // the loading screen counts these
+    const tier = (k: string) => counted(k, loadMap(k, pickTier(k, OVERVIEW), (bytes) => fileGot(k, bytes)));
     const [colors, night, clouds, ring] = await Promise.all([
       Promise.all(keys.map(tier)),
       tier("Earth/night"),

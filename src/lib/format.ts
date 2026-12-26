@@ -1,4 +1,4 @@
-import { DAY } from "./astro";
+import { DAY } from "./day";
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const pad = (n: number) => String(n).padStart(2, "0");

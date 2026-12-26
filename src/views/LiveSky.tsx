@@ -123,6 +123,7 @@ export function AboutSheet({ sky = false }: { sky?: boolean }) {
           <h3 className="label-mono" id="about-scale">Scale and motion</h3>
           <p className="sheet-text">{SCALE_NOTE}</p>
           <p className="sheet-text">The Sun&rsquo;s surface, Earth&rsquo;s clouds and Jupiter&rsquo;s bands move faster than they really do, so you can see it. Motion, in the Layers sheet, stops them.</p>
+          <p className="sheet-text">On the loading screen, Earth is shown close to where the Sun is rising right now, but the light crosses it with the loading, not with the clock.</p>
         </section>
       )}
       <Credits />

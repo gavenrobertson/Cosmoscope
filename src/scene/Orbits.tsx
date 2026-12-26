@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { BODIES, DAY, scenePos } from "../lib/astro";
+import { BODIES, scenePos } from "../lib/astro";
+import { DAY } from "../lib/day";
 import { tokenColor } from "../lib/oklch";
 import { displayTime, getState } from "../state/store";
 import { inbound } from "../state/arrival";

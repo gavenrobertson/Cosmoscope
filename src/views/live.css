@@ -136,11 +136,6 @@
 
 /* The clock: the biggest thing on screen. Amber only at now. */
 .clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
-.clock-time {
-  /* The face has about 0.1em of space above its numerals: take it out of the top margin, so the gaps
-     the eye sees are the scale's (20 px date to digits, 12 px digits to state) at every size. */
-  margin: calc(var(--space-4) - 0.1em) 0 var(--space-3) -0.04em;
-}
 .clock-state { color: var(--ink); }
 .clock.is-now .clock-time, .clock.is-now .clock-state { color: var(--accent); }
 

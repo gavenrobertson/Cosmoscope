@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { fileIn, inbound } from "../state/arrival";
+import { fileGot, fileIn, inbound } from "../state/arrival";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OBLIQUITY } from "./looks";
@@ -42,7 +42,7 @@ export function Sky() {
     let live = true;
     const mat = mesh.material as THREE.MeshBasicMaterial;
     initTextures(gl)
-      .then(() => loadMap("Sky/stars", pickTier("Sky/stars", 4096)))
+      .then(() => loadMap("Sky/stars", pickTier("Sky/stars", 4096), (bytes) => fileGot("Sky/stars", bytes)))
       .then((map) => {
         if (!live) { releaseMap(map); return; }
         sky.settled = true;

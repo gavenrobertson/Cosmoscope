@@ -110,15 +110,15 @@ function refill() {
  * Loads one map tier (cached), for one holder: pass what it resolves to to releaseMap when done.
  * The texture is uploaded to the GPU before it resolves, so swapping it in doesn't stall a frame.
  * Never rejects: a failed load resolves to the stand-in and leaves the cache, so the next request
- * tries again.
+ * tries again. `onBytes` hears how much of the file has come, if this call is the one that loads it.
  */
-export function loadMap(key: string, size: number) {
+export function loadMap(key: string, size: number, onBytes?: (bytes: number) => void) {
   if (!size) return Promise.resolve(missing);
   const k = id(key, size);
   let entry = cache.get(k);
   if (!entry) {
     const file = `/textures/${key}-${size}.ktx2`;
-    const e: { map: Promise<THREE.Texture>; holders: number } = { holders: 0, map: loaderFor(file).loadAsync(file).then((t) => {
+    const e: { map: Promise<THREE.Texture>; holders: number } = { holders: 0, map: loaderFor(file).loadAsync(file, onBytes && ((e) => onBytes(e.loaded))).then((t) => {
       t.anisotropy = anisotropy;
       t.wrapS = THREE.RepeatWrapping; // no seam at 180° longitude
       upload(t);

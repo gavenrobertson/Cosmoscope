@@ -1,5 +1,7 @@
 # Plan: a new loading screen
 
+**Status:** Dawn is built. Different from the plan: eleven views, not eight (midsummer needed more); each pair of pictures is 110 to 163 KB on a phone and 142 to 242 KB on a desktop, and the Sun's glow adds 25 KB to either; the Sun rises from behind Earth's edge, not on it. Not checked: smoothness on a real phone, Safari and Firefox, a screen reader.
+
 Playable demo of three directions: Dawn, Line-up, Clock (link in chat). This plan is for **Dawn**, the recommended one.
 
 ## Goal
@@ -12,7 +14,7 @@ The first thing a visitor sees should already be space, not a gauge. Today it's 
 
 ## Approach (Dawn)
 - **Layout:** the logo and wordmark already in the masthead, so they no longer glide. Clock in amber at `--clock-size`, at the left inset, in the dark sky above Earth. Its state line reads "Loading planet maps 43 %", then `NOW`. A hairline along the ruler's top edge fills with it, in `--ink`.
-- **Where it's dawn:** eight views round the globe, three hours apart. The page loads the one nearest to sunrise at this moment. The light then moves with the loading, not with the clock, and About says so.
+- **Where it's dawn:** eleven views round the globe (eight in the first plan; midsummer needed more). The page loads the one nearest to sunrise at this moment. The light then moves with the loading, not with the clock, and About says so.
 - **Pictures:** made by a script from the maps the site already uses (Blue Marble, Black Marble, the cloud map), a night and a day picture for each view, in a wide and a tall cut. Budget: 150 KB on a phone, 250 KB on a desktop, for the pair. The night one comes first.
 - **No blank start:** the background, the logo and Earth's night picture are in the page's own HTML, before any script. The clock joins when its font and the small first script are in.
 - **Honest progress:** counted in bytes, not files, so it moves steadily. Nothing invented.
@@ -24,19 +26,19 @@ The first thing a visitor sees should already be space, not a gauge. Today it's 
 
 ## Files touched
 - `src/ui/Loader.tsx`, `src/ui/loader.css`, `src/state/arrival.ts` (bytes), `src/scene/textures.ts` (reports them), `index.html`
-- `scripts/build-dawn.mjs` and `public/dawn/` (new)
+- `scripts/build-dawn.py` and `public/dawn/` (new)
 - `docs/DESIGN.md` (The loading screen, The way in, Logo, the `--dial` and `--mark-large` tokens), `docs/copy.md` (About line)
 
 ## Risks / open questions
 - The pictures share the connection with the maps: about 10 % more to download before the first view. Checked on a slow connection before it ships.
 - Short, wide windows leave little sky: Earth sits lower there.
-- Over an ocean the city lights are few. The eight views are picked with land in them where there is any.
+- Over an ocean the city lights are few. The views are picked with land in them where there is any.
 - Smoothness on a real phone can't be checked here.
 
 ## Done when
-- [ ] Screenshots at 375 / 768 / 1440, plus 320 × 640 and 844 × 390, as frame sequences, flaws fixed
-- [ ] On a slow connection: Earth shows before the script, and the count never stands still then jumps
-- [ ] The clock and logo end exactly on the page's own
-- [ ] Reduced motion, the 12 s limit, no WebGL and offline each checked
-- [ ] `scripts/slop-scan.sh` clean, Defaults and bans checked by eye
+- [x] Screenshots at 375 / 768 / 1440, plus 320 × 640 and 844 × 390, as frame sequences, flaws fixed
+- [x] On a slow connection: Earth shows before the script, and the count never stands still then jumps
+- [x] The clock and logo end exactly on the page's own
+- [x] Reduced motion, the 12 s limit, no WebGL and offline each checked
+- [x] `scripts/slop-scan.sh` clean, Defaults and bans checked by eye
 - [ ] A fresh code review and a fresh render review

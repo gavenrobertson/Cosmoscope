@@ -1,4 +1,5 @@
-import { C_KMS, DAY, distanceKm, isCraft, type TargetId } from "../lib/astro";
+import { C_KMS, distanceKm, isCraft, type TargetId } from "../lib/astro";
+import { DAY } from "../lib/day";
 import { dayShort, distShort, hms, lightTimeParts } from "../lib/format";
 import { glideTo, stopGlide } from "../state/glide";
 import { LIMIT, displayTime, getState, useStore } from "../state/store";
