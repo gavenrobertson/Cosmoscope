@@ -5,13 +5,31 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** A time in UTC: "15:15:10". */
 export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+
+// The clock's own time and dates are the visitor's (docs/plans/local-time.md): their time zone, and 12 or 24 hours
+// as their browser is set.
+const TWELVE = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? false;
+/** The clock's pieces: ["9", "15", "10", "AM"], or ["21", "15", "10", ""]. */
+export function timeParts(d: Date): [string, string, string, string] {
+  const h = d.getHours();
+  return [TWELVE ? String(h % 12 || 12) : pad(h), pad(d.getMinutes()), pad(d.getSeconds()), TWELVE ? (h < 12 ? "AM" : "PM") : ""];
+}
+/** "9:15:10 AM" or "21:15:10"; without the seconds, "9:15 AM" or "21:15". */
+export function timeText(d: Date, seconds = true) {
+  const [h, m, s, half] = timeParts(d);
+  return `${h}:${m}${seconds ? `:${s}` : ""}${half && `\u00a0${half}`}`;
+}
+/** The visitor's time zone at that moment: "CST", or "GMT+5:30" where English has no short name for it. */
+const zone = new Intl.DateTimeFormat("en-US", { timeZoneName: "short" });
+export const zoneName = (d: Date) => zone.formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+export const weekday = (d: Date) => WEEKDAYS[d.getDay()];
 /** "Tue 22 Dec", where the year is said once elsewhere. */
-export const dayShort = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-/** "5 Sep 1977" */
+export const dayShort = (d: Date) => `${weekday(d)} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+/** "5 Sep 1977", in UTC: launches and the like, which are the same day for everyone. */
 export const dayPlain = (d: Date) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-export const dayLine = (d: Date) => `${dayShort(d)} ${d.getUTCFullYear()}`;
-export const dateLine = (d: Date) => `${dayLine(d)} · UTC`;
+export const dayLine = (d: Date) => `${dayShort(d)} ${d.getFullYear()}`;
 
 export type Units = "imperial" | "metric";
 const KM_PER_MI = 1.609344; // exact, by definition
@@ -74,9 +92,8 @@ export function rateParts(kms: number, units: Units): { word: "Closing" | "Reced
   return { word, value, unit: `${u.d}/s`, unitWords: `${u.word} per second` };
 }
 
-/** "Now", or "+12 d 04 h" / "−3 d 00 h" from now. */
+/** "+12 d 04 h" / "−3 d 00 h" from now. */
 export function offsetText(ms: number): string {
-  if (Math.abs(ms) < 1000) return "Now";
   const sign = ms > 0 ? "+" : "−";
   const a = Math.abs(ms), d = Math.floor(a / DAY), h = Math.floor((a % DAY) / 3600000);
   return `${sign}${d} d ${pad(h)} h`;
@@ -84,11 +101,11 @@ export function offsetText(ms: number): string {
 
 /**
  * The offset in words, for screen readers: "now", "12 days 4 hours ahead", "1 day ago",
- * "less than an hour ahead". With the shown time it ends with that day: ", Fri 1 Jan 2027 UTC".
+ * "less than an hour ahead". With the shown time it ends with that day: ", Fri 1 Jan 2027".
  */
 export function offsetWords(ms: number, shown?: Date): string {
   if (Math.abs(ms) < 1000) return "now";
   const a = Math.abs(ms), d = Math.floor(a / DAY), h = Math.floor((a % DAY) / 3600000);
   const span = d === 0 && h === 0 ? "less than an hour" : [d && count(d, "day"), h && count(h, "hour")].filter(Boolean).join(" ");
-  return `${span} ${ms > 0 ? "ahead" : "ago"}${shown ? `, ${dayLine(shown)} UTC` : ""}`;
+  return `${span} ${ms > 0 ? "ahead" : "ago"}${shown ? `, ${dayLine(shown)}` : ""}`;
 }

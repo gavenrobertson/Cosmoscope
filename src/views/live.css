@@ -403,7 +403,7 @@
   .dist-full { display: none; }
   .dist-short { display: block; }
 }
-/* Under 410 px the masthead's time goes (the clock below shows the same second, its date line ends in UTC); the
+/* Under 410 px the masthead's time goes (the clock below shows the same second, and the UTC time under it); the
    live dot stays. With the logo mark, it's what doesn't fit. */
 @media (max-width: 409px) {
   .masthead .source-time { display: none; }

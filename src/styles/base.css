@@ -48,8 +48,15 @@ a { color: inherit; }
 /* Barlow's colon sits on the baseline, for text: raised to the middle of the numerals. */
 .clock-colon { position: relative; top: -0.125em; margin-inline: 0.02em; }
 /* Seconds: small, on the same baseline. */
-.clock-sec { margin-left: 0.14em; font-size: 0.46em; }
+.clock-sec { position: relative; margin-left: 0.14em; font-size: 0.46em; }
+/* AM or PM, over the seconds, level with the top of the big numerals. */
+.clock-half { position: absolute; left: 0; top: calc(-0.24 * var(--clock-size) - 1px); font: 400 11px/1 var(--font-mono); letter-spacing: 0.1em; }
 .clock-gap { font-size: 0; }
+/* The same moment in UTC, after the state line. */
+.clock-utc { color: var(--ink-soft); }
+/* The narrowest phones: no weekday, and no UTC away from now, so a zone like GMT+5:30 and an offset of years stay
+   clear of the View buttons. */
+@media (max-width: 359px) { .clock-weekday, .clock:not(.is-now) .clock-utc { display: none; } }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;

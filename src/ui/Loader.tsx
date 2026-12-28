@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fileIn, useArrival } from "../state/arrival";
 import { cssMs } from "../lib/duration";
-import { dateLine } from "../lib/format";
-import { Digits } from "./Digits";
+import { ClockDate, ClockUtc, Digits } from "./Digits";
 import { useSecondTick } from "./useNow";
 import "./mark.css";
 import "./loader.css";
@@ -75,13 +74,13 @@ function Now({ waiting, away, progress }: { waiting: boolean; away: boolean; pro
   const pct = Math.round(progress * 100);
   return (
     <div ref={block} className={`loader-now${waiting ? "" : " is-now"}`}>
-      <p className="label-mono" aria-hidden="true">{dateLine(now)}</p>
+      <p className="label-mono" aria-hidden="true"><ClockDate t={now} /></p>
       <time className="clock-time" aria-hidden="true"><Digits t={now} /></time> {/* not a <p>: see Clock.tsx */}
       {waiting
         ? <p className="loader-state label-mono" role="progressbar" aria-label="Loading planet maps" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             Loading<span className="loader-what"> planet maps</span> <span className="loader-pct">{pct} %</span>
           </p>
-        : <p className="loader-state label-mono" aria-hidden="true">Now</p>}
+        : <p className="loader-state label-mono" aria-hidden="true">Now<ClockUtc t={now} /></p>}
     </div>
   );
 }

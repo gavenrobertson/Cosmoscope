@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
-import { DAY } from "../lib/day";
+import { DAY, dayNumber, wall } from "../lib/day";
 import { MONTHS, offsetText, offsetWords } from "../lib/format";
 import { cssToken, tokenNumber } from "../lib/oklch";
 import { glideTo, stopGlide } from "../state/glide";
-import { displayTime, getState, setOffset, setState, subscribe, useStore } from "../state/store";
+import { displayTime, getState, offsetPlusDays, setOffset, setState, subscribe, useStore, wallOffset } from "../state/store";
 
 const RULER_KEYS = new Set(["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "PageUp", "PageDown", "Home"]);
 
-/** The signature control: one tick per day. Drag to move time; NOW snaps back. */
+/** The signature control: one tick per day, at the visitor's midnight. Drag to move time; NOW snaps back. */
 export function NowRuler() {
   const ruler = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -26,8 +26,8 @@ export function NowRuler() {
       if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const center = Date.now() + getState().offsetMs, half = w / 2 / ppd() + 1;
-      const start = Math.floor(center / DAY - half), today = Math.floor(Date.now() / DAY);
+      const now = wall(Date.now()), center = wall(displayTime()), half = w / 2 / ppd() + 1;
+      const start = Math.floor(center / DAY - half), today = dayNumber(Date.now());
       const ink = cssToken("--ink"), faint = cssToken("--ink-faint"), accent = cssToken("--accent");
       ctx.font = `11px ${cssToken("--font-mono")}`;
       ctx.textBaseline = "top";
@@ -43,7 +43,7 @@ export function NowRuler() {
         // Today's tick marks this moment, not midnight. At now the amber needle is that mark, so the
         // tick isn't drawn under it (a canvas tick and the CSS needle land on different pixels).
         if (!isToday) ctx.fillRect(x, h - len, 1, len);
-        else if (getState().offsetMs !== 0) ctx.fillRect(Math.round(w / 2 + ((Date.now() - center) / DAY) * ppd()) - 1, h - len, 2, len);
+        else if (getState().offsetMs !== 0) ctx.fillRect(Math.round(w / 2 + ((now - center) / DAY) * ppd()) - 1, h - len, 2, len);
         if (first) {
           const label = (date.getUTCMonth() === 0 ? `${MONTHS[0]} ${date.getUTCFullYear()}` : MONTHS[date.getUTCMonth()]).toUpperCase();
           const lw = ctx.measureText(label).width;
@@ -91,7 +91,7 @@ export function NowRuler() {
         const r = el.getBoundingClientRect();
         const days = (e.clientX - r.left - r.width / 2) / ppd();
         // Caught mid-glide, the time is part way through a day nobody chose: land on whole days from now.
-        glideTo(snapped(drag.cut ? Math.round(drag.start / DAY + days) * DAY : drag.start + Math.round(days) * DAY));
+        glideTo(snapped(drag.cut ? offsetPlusDays(0, Math.round(drag.start / DAY + days)) : offsetPlusDays(drag.start, Math.round(days))));
       }
       drag = null;
     };
@@ -110,11 +110,11 @@ export function NowRuler() {
     if (!RULER_KEYS.has(e.key)) return;
     e.preventDefault();
     // Mid-glide, a key counts from where the time was going.
-    const o = stopGlide() ?? getState().offsetMs, step = e.shiftKey ? 30 : 1;
+    const o = stopGlide() ?? getState().offsetMs, step = e.shiftKey ? 30 : 1, on = (days: number) => offsetPlusDays(o, days);
     // Home is now, not the minimum, so there's no End: the +100-year limit isn't a place anyone wants to jump to.
     const map: Record<string, number> = {
-      ArrowRight: o + step * DAY, ArrowUp: o + step * DAY, ArrowLeft: o - step * DAY, ArrowDown: o - step * DAY,
-      PageUp: o + 365 * DAY, PageDown: o - 365 * DAY, Home: 0,
+      ArrowRight: on(step), ArrowUp: on(step), ArrowLeft: on(-step), ArrowDown: on(-step),
+      PageUp: on(365), PageDown: on(-365), Home: 0,
     };
     setOffset(map[e.key]);
   }
@@ -131,14 +131,14 @@ export function NowRuler() {
         aria-valuemin={-36500}
         aria-valuemax={36500}
         aria-valuenow={Math.round(offset / DAY)}
-        aria-valuetext={offsetWords(offset, displayTime())}
+        aria-valuetext={offsetWords(wallOffset(), displayTime())}
         onKeyDown={onKey}
       >
         <canvas ref={canvas} />
         <span className="needle" aria-hidden="true" />
       </div>
       <p className="visually-hidden" id="ruler-keys">Arrow keys move one day, with Shift 30 days. Page Up and Page Down move a year. Home returns to now.</p>
-      <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true" hidden={crossing}>{isNow ? "" : offsetText(offset)}</p>
+      <p ref={offsetBox} className="ruler-offset label-mono" aria-hidden="true" hidden={crossing}>{isNow ? "" : offsetText(wallOffset())}</p>
       <button type="button" className="ruler-btn" aria-expanded={layersOpen} onClick={() => setState({ sheet: "layers" })}>Layers</button>
       <button type="button" className="ruler-btn now-btn" onClick={() => glideTo(0)}>Now</button>
     </section>

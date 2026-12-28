@@ -1,4 +1,4 @@
-import { lightTimeParts, lightTimeFull, hms, dayPlain } from "../lib/format";
+import { lightTimeParts, lightTimeFull, timeText, dayLine } from "../lib/format";
 import { crossing, tickUnit } from "../lib/light";
 import { isCraft, readout } from "../lib/astro";
 import { useMotion } from "../scene/motion";
@@ -38,8 +38,8 @@ function ArrivesAt() {
   const id = useStore((s) => s.selected), now = useStore((s) => s.offsetMs === 0);
   const t = displayTime(), c = crossing(id, t);
   if (!c) return null;
-  const there = new Date(t.getTime() + c.sec * 1000), sameDay = there.getUTCDate() === t.getUTCDate();
-  return <p className="sheet-text">{isCraft(id) ? "A signal" : id === "Earth" ? "Sunlight" : "The light"} leaving {now ? "now" : "then"} arrives at {hms(there)} UTC{sameDay ? "" : ` on ${dayPlain(there)}`}.</p>;
+  const there = new Date(t.getTime() + c.sec * 1000), sameDay = there.getDate() === t.getDate();
+  return <p className="sheet-text">{isCraft(id) ? "A signal" : id === "Earth" ? "Sunlight" : "The light"} leaving {now ? "now" : "then"} arrives at {timeText(there)}{sameDay ? "" : ` on ${dayLine(there)}`}.</p>;
 }
 
 /** The clock's bottom line during a crossing: how long the pulse has been on its way, then how long it took. */

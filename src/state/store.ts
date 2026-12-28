@@ -2,7 +2,7 @@
 // with getState() (no React re-render); the UI subscribes with useStore().
 import { useSyncExternalStore } from "react";
 import { isCraft, type TargetId } from "../lib/astro";
-import { DAY } from "../lib/day";
+import { DAY, addDays, wall } from "../lib/day";
 import type { Units } from "../lib/format";
 import { loadPaths } from "../lib/spacecraft";
 
@@ -90,6 +90,11 @@ export function useStore<T>(pick: (s: State) => T): T {
 
 /** The time everything on screen is computed for. */
 export const displayTime = () => new Date(Date.now() + state.offsetMs);
+
+/** How far the clock is from now, as clocks and calendars count it: a day on is 1 d 00 h, even when the clocks change between. */
+export const wallOffset = () => { const now = Date.now(); return wall(now + state.offsetMs) - wall(now); };
+/** The offset that shows the same time of day, days on from what another offset shows. */
+export const offsetPlusDays = (ms: number, days: number) => { const now = Date.now(); return addDays(now + ms, days).getTime() - now; };
 
 /** As far as the clock goes, either way: 100 years. */
 export const LIMIT = 36500 * DAY;
