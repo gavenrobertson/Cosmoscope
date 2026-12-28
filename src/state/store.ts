@@ -18,8 +18,8 @@ export interface Crossing { id: TargetId; phase: "framing" | "crossing" | "arriv
 export interface State {
   view: View;
   selected: TargetId;
-  /** Bumped when the camera should travel to the selected body. */
-  flight: { id: number; instant: boolean };
+  /** Bumped when the camera should travel: to the selected body, or back to the whole system (home). */
+  flight: { id: number; instant: boolean; home: boolean };
   offsetMs: number;
   sheet: Sheet;
   /** The photo the Details sheet opens at, from the rail's thumbnails; null opens it at the top. */
@@ -46,7 +46,7 @@ function isOn(key: string) { try { return localStorage.getItem(key) === "on"; } 
 let state: State = {
   view: "sky",
   selected: "Mars",
-  flight: { id: 0, instant: false },
+  flight: { id: 0, instant: false, home: true },
   offsetMs: 0,
   sheet: null,
   photo: null,
@@ -117,7 +117,7 @@ export function setSpacecraft(on: boolean) {
   try { localStorage.setItem("cosmoscope.spacecraft", on ? "on" : "off"); } catch { /* private mode: this visit only */ }
   setState({ layers: { ...state.layers, spacecraft: on } });
   if (on) loadCrafts();
-  else if (isCraft(state.selected)) selectBody("Sun");
+  else if (isCraft(state.selected)) { setState({ selected: "Sun" }); goHome(); }
 }
 /** The Light delay switch. */
 export function setLightDelay(on: boolean) {
@@ -129,5 +129,7 @@ export function selectBody(id: TargetId, travel = true, instant = false) {
   // A link to a spacecraft shows the layer for this visit; only the switch is remembered.
   if (isCraft(id) && !state.layers.spacecraft) setState({ layers: { ...state.layers, spacecraft: true } });
   if (isCraft(id)) loadCrafts();
-  setState({ selected: id, flight: travel ? { id: state.flight.id + 1, instant } : state.flight });
+  setState({ selected: id, flight: travel ? { id: state.flight.id + 1, instant, home: false } : state.flight });
 }
+/** Back to the whole system; what's selected stays selected. */
+export const goHome = () => setState({ flight: { id: state.flight.id + 1, instant: false, home: true } });

@@ -4,6 +4,7 @@ import { craftState, fetched, pathOf } from "../lib/spacecraft";
 import { dayPlain, distParts } from "../lib/format";
 import { displayTime, loadCrafts, selectBody, setSpacecraft, setState, useStore } from "../state/store";
 import { useMedia, WIDE } from "./Sheet";
+import { Switch } from "./Switch";
 import { useSecondTick } from "./useNow";
 
 /** Why a spacecraft isn't in the scene, or null while it is: its path hasn't loaded, or the clock is outside it. */
@@ -54,10 +55,7 @@ export function SpacecraftLayer() {
   return (
     <section className="craft-layer">
       <div className="switch">
-        {/* The same pattern as Motion and Sound: the state is in the words, which are its name. */}
-        <button ref={toggle} type="button" className="switch-btn label-mono" aria-pressed={on} onClick={() => setSpacecraft(!on)}>
-          <span>Spacecraft {on ? "on" : "off"}</span>
-        </button>
+        <Switch ref={toggle} label="Spacecraft" on={on} onClick={() => setSpacecraft(!on)} />
         {!(on && failed) && <p className="sheet-text">{on ? "Distances are from Earth. Pick one to fly there." : "Adds eight, from Voyager 1 to Europa Clipper, each on its real path."}</p>}
       </div>
       {on && (failed ? (

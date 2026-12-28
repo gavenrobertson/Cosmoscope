@@ -198,17 +198,29 @@ const fragment = /* glsl */ `
       if (f2 > 0.0) fine = (0.5 - smoothstep(0.0, 0.8, worley8(n * 56.0 + warp * 3.0 + wob * 0.25, sc2, 0.25).x)) * f2;
       if (f3 > 0.0) finest = granule(worley8(n * 150.0 + warp * 4.0 + wob * 0.5, sc2, 0.2)) * f3;
       float patches = gnoise(n * 5.0 + warp + uTime * 0.03);
-      float surface = 1.0 + mu * (0.4 * cells + 0.12 * fine + 0.14 * finest + 0.06 * patches);
+      // Between the cells and the whole disk: broad hotter and cooler ground, and thin bright threads along the
+      // folds of a second current, as in photos of the Sun. Only close up: from far off they'd make its glow flicker.
+      // Not sunspots: drawn ones would pass for today's real ones.
+      float ground = 0.0, threads = 0.0;
+      if (f1 > 0.0) {
+        ground = fbm(n * 7.0 + warp * 2.2 + vec3(0.0, uTime * 0.012, 0.0)) * f1;
+        float fold = 1.0 - abs(gnoise(n * 11.0 + warp * 3.5 + wob * 0.12 - vec3(uTime * 0.015, 0.0, 0.0))) * 2.6;
+        threads = pow(max(fold, 0.0), 5.0) * smoothstep(-0.12, 0.3, ground) * f1;
+      }
+      float heat = clamp(1.5 * ground + 0.4 * threads + 0.07 * cells + 0.16 * fine, -1.0, 1.0) * (0.35 + 0.65 * mu);
+      float surface = 1.0 + mu * (0.07 * cells + 0.16 * fine + 0.14 * finest + 0.06 * patches) + 0.75 * heat;
       // The map keeps only a faint trace of its large-scale mottling: its colour and bright
       // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot. The trace is
       // a shift in hue at constant luminance, so the bloom halo doesn't swell and shrink as the Sun turns.
       float m = clamp(dot(albedo, vec3(0.2126, 0.7152, 0.0722)) / 0.40, 0.5, 1.6);
       const vec3 luma = vec3(0.2126, 0.7152, 0.0722); // the bloom pass's weights
-      vec3 photosphere = vec3(0.92, 0.3 * (1.0 + 0.3 * (m - 1.0)), 0.05);
+      vec3 photosphere = vec3(0.92, 0.3 * (1.0 + 0.12 * (m - 1.0)), 0.05);
       photosphere *= dot(vec3(0.92, 0.3, 0.05), luma) / dot(photosphere, luma);
       // Limb darkening (Eddington); yellow-white at the centre, orange toward the limb.
       float limb = 0.4 + 0.6 * mu;
       vec3 tint = mix(vec3(1.0, 0.6, 0.36), vec3(1.0, 0.9, 0.78), pow(mu, 0.5));
+      // Hotter ground is yellower, cooler ground redder.
+      tint *= vec3(1.0, 1.0 + 0.34 * heat, 1.0 + 0.6 * heat);
       gl_FragColor = vec4(photosphere * surface * limb * tint * uSun, 1.0);
       return;
     #endif

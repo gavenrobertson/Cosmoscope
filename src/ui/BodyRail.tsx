@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BODIES, isCraft, type CraftId } from "../lib/astro";
-import { selectBody, setState, useStore } from "../state/store";
+import { goHome, selectBody, setState, useStore } from "../state/store";
 import { followLink } from "../state/router";
 import { PhotoRow } from "./Photos";
 import { Readouts } from "./Readouts";
@@ -10,14 +10,15 @@ import { UnitsSwitch } from "./UnitsSwitch";
 
 /**
  * Selected body: right rail on tablet and desktop, top block on phones (docs/plans/rail-redesign.md).
- * MI · KM ends the "Selected" line. Details sits in the actions row from 768 px up (first, then Go to surface),
+ * MI · KM ends the "Selected" line, which is the way back to the whole system while the camera is at a body
+ * (docs/plans/planet-picker.md). Details sits in the actions row from 768 px up (first, then Go to surface),
  * and on the name's line on phones, where the actions row is left only for Mars's Go to surface. Each control is rendered once and
  * placed by CSS grid (live.css), so crossing a breakpoint (rotating a phone) never remounts it and focus stays.
  */
 export function BodyRail() {
   const selected = useStore((s) => s.selected);
   const covered = useRailCovered();
-  const surface = selected === "Mars";
+  const surface = selected === "Mars", home = useStore((s) => s.flight.home);
   const ref = useRef<HTMLElement>(null);
 
   // Where the rail scrolls (short windows, live.css), its fold cue: is-folded while more is below the fold.
@@ -47,7 +48,13 @@ export function BodyRail() {
 
   return (
     <aside ref={ref} className="rail reveal" style={{ ["--i" as string]: 2 }} aria-labelledby="body-name" inert={covered} onBlur={onBlur} data-obstacle data-backing>
-      <p className="label-mono rail-kicker">Selected</p>
+      {home ? <p className="label-mono rail-kicker">Selected</p> : (
+        <button type="button" className="label-mono rail-kicker rail-home" onClick={(e) => {
+          // It goes with the click: the focus moves on to the list it leads back to.
+          e.currentTarget.parentElement!.querySelector<HTMLElement>(".body-list [aria-current]")?.focus({ preventScroll: true });
+          goHome();
+        }}><span aria-hidden="true">←</span> <span className="rail-home-name">Solar system</span></button>
+      )}
       <UnitsSwitch />
       <h2 className={`body-name${isCraft(selected) ? " is-craft" : ""}`} id="body-name">{selected}</h2>
       {isCraft(selected) ? <CraftReadouts id={selected} /> : <><Readouts id={selected} /><PhotoRow key={selected} id={selected} /></>}
@@ -57,9 +64,11 @@ export function BodyRail() {
         {surface && <a href="/mars" className="rail-action go-surface" onClick={followLink}>Go to surface <span aria-hidden="true">→</span></a>}
       </div>
       <ul className="body-list" aria-label="Fly to">
-        {BODIES.map((b) => (
+        {BODIES.map((b, i) => (
           <li key={b.id}>
-            <button type="button" aria-current={b.id === selected ? "true" : undefined} onClick={() => selectBody(b.id)}>{b.id}</button>
+            <button type="button" aria-current={b.id === selected ? "true" : undefined} onClick={() => selectBody(b.id)}>
+              <span className="globe" style={{ ["--i" as string]: i }} aria-hidden="true" /><span className="body-list-name">{b.id}</span>
+            </button>
           </li>
         ))}
       </ul>

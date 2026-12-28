@@ -202,7 +202,7 @@ function buildBody(def: BodyDef, maps: Overview) {
       // clipping to white, and the bloom eases off; from about 10 radii out both are at full strength.
       // Far out, the middle of the disk sits well above the bloom threshold (0.92), not on it, so the
       // halo stays the same size as the Sun turns; the strength is low to keep that halo soft.
-      material.uniforms.uSun.value = lerp(1.3, 3.1, far);
+      material.uniforms.uSun.value = lerp(0.88, 3.1, far);
       exposure.bloom = lerp(0.05, 0.12, far);
       // From d radii away the visible edge lies past 1 in the plane through the centre.
       const limb = d > 1.01 ? d / Math.sqrt(d * d - 1) : 7;
@@ -428,9 +428,8 @@ function Body({ def, maps }: { def: BodyDef; maps: Overview }) {
 /**
  * High detail for the body the camera follows (its maps and spheres) and the one before it (its
  * maps only); overview detail for the rest. Flight 0 is the opening overview (CameraRig.tsx): the
- * default selection gets no detail until a flight goes to it. Picking the Sun is no flight (the
- * overview frames it): its detail goes by the camera's distance (buildBody), and the body before
- * it keeps its maps.
+ * default selection gets no detail until a flight goes to it. The Sun's
+ * detail goes by the camera's distance (buildBody), and the body before it keeps its maps.
  */
 export function DetailDirector({ selected }: { selected: TargetId }) {
   const flown = useStore((s) => s.flight.id > 0);

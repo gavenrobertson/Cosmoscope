@@ -21,7 +21,7 @@ export function followLink(e: MouseEvent<HTMLAnchorElement>) {
   navigate(e.currentTarget.getAttribute("href")!);
 }
 
-/** Read the URL once at boot, then keep ?body= in sync with the selection. */
+/** Read the URL once at boot, then keep ?body= in sync with the body the camera is at; none for the whole system. */
 export function initRouter() {
   const params = new URLSearchParams(location.search);
   setState({ view: viewFor(location.pathname) });
@@ -35,14 +35,16 @@ export function initRouter() {
     history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
   }
   window.addEventListener("popstate", () => setState({ view: viewFor(location.pathname), sheet: null }));
-  let last = getState().selected;
+  const shown = () => (getState().flight.home ? null : getState().selected);
+  let last = shown();
   const sync = () => {
-    const s = getState();
-    if (s.selected === last || s.view !== "sky") return;
-    last = s.selected;
+    const now = shown();
+    if (now === last || getState().view !== "sky") return;
+    last = now;
     const p = new URLSearchParams(location.search);
-    p.set("body", linkName(s.selected));
-    history.replaceState(null, "", `${location.pathname}?${p}`);
+    if (now) p.set("body", linkName(now)); else p.delete("body");
+    const q = p.toString();
+    history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}`);
   };
   return sync;
 }

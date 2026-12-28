@@ -4,6 +4,7 @@ import { isCraft, readout } from "../lib/astro";
 import { useMotion } from "../scene/motion";
 import { crossingNow, sourceName, watchCrossing } from "../state/crossing";
 import { displayTime, setLightDelay, useStore } from "../state/store";
+import { Switch } from "./Switch";
 import { useSecondTick } from "./useNow";
 
 /** The Layers sheet's Light delay switch, and while it's on, the way to watch one pulse cross. */
@@ -14,9 +15,7 @@ export function LightLayer() {
   return (
     <section className="craft-layer">
       <div className="switch">
-        <button type="button" className="switch-btn label-mono" aria-pressed={on} onClick={() => setLightDelay(!on)}>
-          <span>Light delay {on ? "on" : "off"}</span>
-        </button>
+        <Switch label="Light delay" on={on} onClick={() => setLightDelay(!on)} />
         <p className="sheet-text">{r
           ? `The line is ${id === "Earth" ? "sunlight" : `${isCraft(id) ? "the signal" : "light"} from ${sourceName(id)}`} on its way to Earth, at its real speed. Each tick left ${tickUnit(r.lightSec).words} after the one ahead. It bends and seems to speed up near the Sun because distances are on a square-root scale.`
           : "Shows the light on its way to Earth, at its real speed."}</p>

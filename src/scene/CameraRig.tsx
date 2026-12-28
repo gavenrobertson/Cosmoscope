@@ -89,6 +89,8 @@ const SUN_OVER = 0.3, SUN_SIZE = 0.16;
 const DEEP = 1000, DEEP_TURN = -150 * THREE.MathUtils.DEG2RAD, DEEP_TILT = 5 * THREE.MathUtils.DEG2RAD;
 /** How close it dives to the Sun, as a share of the overview's distance: inside Jupiter's orbit, above the planets. */
 const DIVE_TO = 0.14;
+/** The Sun close up, past its zoom limit, so its corona shows round it. */
+const SUN_BACK = 1.25;
 /** The UI comes in this far along it. */
 const UI_AT = 0.8;
 
@@ -315,8 +317,8 @@ export function CameraRig() {
   const lastCraft = useRef<CraftView | null>(null);
   // The part of its change still to come (carry): turns in radians, zoom as a logarithm.
   const pending = useRef({ theta: 0, phi: 0, zoom: 0 });
-  // Where the overview put the camera, until a flight leaves it.
-  const homeAt = useRef<THREE.Vector3 | null>(null);
+  // Where the overview put the camera, until a flight leaves it; and where the Sun's close-up did.
+  const homeAt = useRef<THREE.Vector3 | null>(null), sunAt = useRef<THREE.Vector3 | null>(null);
 
   useEffect(() => { registry.camera = camera; }, [camera]);
   useEffect(() => unwatchAll, []);
@@ -364,6 +366,7 @@ export function CameraRig() {
     if (watching.current) { frameCrossing(cssMs("--dur-reveal")); return; }
     // An overview nobody has moved is framed again for the new size.
     if (!f && !following.current && homeAt.current && camera.position.distanceToSquared(homeAt.current) < 1e-6) { home(true); return; }
+    if (!f && sunAt.current && camera.position.distanceToSquared(sunAt.current) < 1e-6) { home(true, undefined, true); return; }
     // A followed body nobody has zoomed (the camera still at the distance it was framed at) is framed again for
     // the new size: narrowing a desktop window to a phone's otherwise left it under the rail and the clock.
     // It eases there like a flight, from where it is, keeping the angle it's seen from. Zoomed in or out, it stays.
@@ -384,7 +387,7 @@ export function CameraRig() {
       if (!Number.isFinite(d)) return;
       flyDist.current = d;
       start(f.toT, f.toP.clone().sub(f.toT).setLength(d), true, false, left);
-    } else home(false, left);
+    } else home(false, left, sunAt.current !== null);
     if (f.inbound && flight.current) Object.assign(flight.current, { inbound: true, k0: inbound.k, hurry: f.hurry });
   }, [camera, size.width, size.height]);
 
@@ -493,15 +496,15 @@ export function CameraRig() {
     return true;
   }
 
-  function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600)) {
+  function start(toT: THREE.Vector3, away: THREE.Vector3, follow: boolean, instant: boolean, dur = cssMs("--dur-flight", 2600), to?: Shift) {
     if (!controls) return;
     following.current = follow;
     lastSun.current = null;
     lastCraft.current = null;
     pending.current = { theta: 0, phi: 0, zoom: 0 };
-    homeAt.current = null;
+    homeAt.current = sunAt.current = null;
     const toP = toT.clone().add(away);
-    const to = rest(follow);
+    to ??= rest(follow);
     if (instant || motion.reduced) {
       controls.target.copy(toT);
       camera.position.copy(toP);
@@ -534,8 +537,17 @@ export function CameraRig() {
     return () => { registry.endFlight = () => {}; };
   });
 
-  /** The overview: the whole system in the free band; the --scene-frame token if the band is too short. */
-  function home(instant: boolean, dur?: number) {
+  /** Closing in on the Sun, it eases from where the overview puts it (its orbits centred in the band) to the band's centre, where the zoom limit is measured. */
+  function sunShift(dist: number): Shift {
+    const { mid, wide, sunNear } = layout(), k = THREE.MathUtils.smoothstep(dist, BODIES[0].radius * sunNear, (homeFit.current?.dist ?? Infinity) * 0.5);
+    return { x: THREE.MathUtils.lerp(mid.x, wide.x, k), y: THREE.MathUtils.lerp(mid.y, wide.y, k) };
+  }
+
+  /**
+   * The overview: the whole system in the free band; the --scene-frame token if the band is too short. Or, from the
+   * same side, the Sun close up: SUN_BACK times as far as its zoom limit.
+   */
+  function home(instant: boolean, dur?: number, sun = false) {
     const flying = CRAFT_IDS.filter((id) => registry.crafts[id].flying), crafts = flying.map((id) => registry.crafts[id].position.clone());
     framed.current = flying.join();
     wanted.current.switched = false;
@@ -547,6 +559,12 @@ export function CameraRig() {
     }
     homeFit.current = fit;
     if (controls) controls.maxDistance = Math.max(600, dist * 1.5);
+    if (sun) {
+      const near = BODIES[0].radius * layout().sunNear * SUN_BACK, at = HOME_DIR.clone().multiplyScalar(near);
+      start(new THREE.Vector3(), at, false, instant, dur, sunShift(near));
+      sunAt.current = at.clone();
+      return;
+    }
     start(new THREE.Vector3(), HOME_DIR.clone().multiplyScalar(dist), false, instant, dur);
     homeAt.current = HOME_DIR.clone().multiplyScalar(dist);
   }
@@ -634,9 +652,11 @@ export function CameraRig() {
       moved = true;
       const first = lastFlight.current === -1, instant = s.flight.instant && lastFlight.current !== BACK;
       lastFlight.current = s.flight.id;
+      measured = null; // a phone's rail has just grown or shrunk with the body, before the observer says so
       // First load goes home, unless a ?body= link asked for a body (instant flight). Flight 0 is the
       // page's own opening view: a body picked before the scene was ready is a later flight, so it's flown to.
-      if (s.selected === "Sun" || s.flight.id === 0) home(first || instant);
+      if (s.flight.home) home(first || instant);
+      else if (s.selected === "Sun") home(instant, undefined, true);
       else {
         const dist = followDist(s.selected);
         const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : new THREE.Vector3().setFromSpherical(craftFrame(s.selected, spot).at);
@@ -651,8 +671,8 @@ export function CameraRig() {
     else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && following.current) { moved = true; home(false); }
     // Someone following a spacecraft the clock has just taken off its path: the same, and back to it when it returns.
     else if (following.current && isCraft(s.selected) && !spot && s.crafts === "ready") { moved = true; home(false); lastFlight.current = BACK; }
-    // Someone following a planet stays with it, whatever the switch does.
-    else if (following.current) want.switched = false;
+    // Someone at a planet or the Sun stays there, whatever the switch does.
+    else if (following.current || sunAt.current) want.switched = false;
     // The overview draws back to take in every spacecraft that's flying, or closes in again: at the switch, and if
     // nobody has moved it, as the clock passes a launch or carries one out of view (once it settles: a glide can pass
     // several). Behind the loading screen it's a cut, and the flight in goes to the new framing; one that's under way
@@ -677,15 +697,11 @@ export function CameraRig() {
       const sharp = sharpDistance(sel.texWidth, size.height * gl.getPixelRatio(), camera.fov) * sel.radius;
       controls.minDistance = Math.max(sel.radius * 1.15, Math.min(sharp, flyDist.current));
     } else {
-      const sun = registry.bodies.Sun, l = layout();
-      exposure.sunNear = l.sunNear;
+      const sun = registry.bodies.Sun;
+      exposure.sunNear = layout().sunNear;
       controls.minDistance = sun ? sun.radius * exposure.sunNear : 1.2;
-      // Closing in, the Sun eases from where the overview puts it (its orbits centred in the band) to
-      // the band's centre, where that limit is measured.
       if (sun && !flight.current && homeFit.current) {
-        const k = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), controls.minDistance, homeFit.current.dist * 0.5);
-        const { mid, wide } = l;
-        const to = { x: THREE.MathUtils.lerp(mid.x, wide.x, k), y: THREE.MathUtils.lerp(mid.y, wide.y, k) };
+        const to = sunShift(camera.position.distanceTo(controls.target));
         if (Math.abs(to.x - shift.current.x) + Math.abs(to.y - shift.current.y) > 1e-5) offset(to);
       }
     }

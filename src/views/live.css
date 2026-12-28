@@ -91,13 +91,13 @@
 /* Short desktop windows: the rail starts higher and hands the photos to the Details sheet, as on phones,
    so its panel ends --space-3 or more above the scale note's. Every body's rail is the same height: with the
    photos it needs a window 784 px tall, without them 644 px (below that the scale note hides, next rule). */
-@media (min-width: 768px) and (max-height: 799px) {
+@media (min-width: 768px) and (max-height: 809px) {
   .rail { top: calc(var(--masthead-h) + var(--space-4)); }
   .rail .photo-row { display: none; }
 }
-/* Under 660 px tall the scale note has no room between the rail and the View buttons: it hides, and the
+/* Under 670 px tall the scale note has no room between the rail and the View buttons: it hides, and the
    Details and About sheets end with it, as on phones. */
-@media (min-width: 768px) and (max-height: 659px) {
+@media (min-width: 768px) and (max-height: 669px) {
   .scale-note { display: none; }
 }
 /* Under 600 px tall, as a last resort, the rail scrolls, ending --space-3 above the View buttons
@@ -124,16 +124,26 @@
   /* As the phone's short rail does: the kicker goes, MI · KM ends the name's line, the name drops to the phone
      size and the ledger rows tighten, so the three readouts show whole and the fold falls under them. */
   .rail > .rail-kicker { display: none; }
+  /* The way back goes under the readouts, over the list it leads to. */
+  .rail > .rail-home { display: block; grid-column: 1 / -1; order: 1; }
+  .body-list { order: 1; }
   .rail > .body-name { grid-column: 1; grid-row: 1; align-self: baseline; font-size: 32px; }
   .rail > .body-name.is-craft { font-size: 20px; line-height: 32px; } /* Parker Solar Probe beside MI · KM, on one line */
   .rail > .units { grid-row: 1; }
   .rail .readouts > div { padding: var(--space-1) 0; }
 }
-.body-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
-/* A taller hit area that doesn't move the rows: 30 px on a 29 px pitch. */
-.body-list button { font: 400 11px/2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); padding-block: var(--space-1); margin-block: calc(-1 * var(--space-1)); }
-.body-list button[aria-current="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+/* Fly to: three columns, a small real globe before each name (scripts/build-globes.py). Rows 28 px, all of it the target. */
+.body-list { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.body-list button { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 28px; font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.globe { flex: none; width: 18px; height: 18px; background: url("/globes.webp") calc(var(--i) * -18px) 0 / 162px 18px; }
+.body-list-name { padding-block: 3px; border-block: 1px solid transparent; }
+.body-list [aria-current] { color: var(--ink); }
+.body-list [aria-current] .body-list-name { border-bottom-color: currentColor; }
 @media (hover: hover) { .body-list button:hover { color: var(--ink); } }
+/* The way back, in the "Selected" line's place. Its 35 px target doesn't move the line. */
+.rail-home { justify-self: start; padding-block: 10px; margin-block: -10px; color: var(--ink); }
+.rail-home-name { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line); }
+@media (hover: hover) { .rail-home:hover .rail-home-name { text-decoration-color: var(--ink); } }
 
 /* The clock: the biggest thing on screen. Amber only at now. */
 .clock { position: absolute; z-index: 2; left: var(--inset); bottom: calc(var(--ruler-h) + var(--space-4)); pointer-events: none; }
@@ -265,18 +275,26 @@
 @media (hover: hover) { .day-table tbody tr:not(.is-today):hover { color: var(--ink); } }
 
 .affiliation { border-top: 1px solid var(--line); padding-top: var(--space-3); } /* closes the credits; not one of them */
-/* On phones and in windows under 660 px tall the scene has no room for the scale note, so the Details sheet ends with it. */
-@media (min-width: 768px) and (min-height: 660px) { .sheet-scale-note { display: none; } }
+/* On phones and in windows under 670 px tall the scene has no room for the scale note, so the Details sheet ends with it. */
+@media (min-width: 768px) and (min-height: 670px) { .sheet-scale-note { display: none; } }
 
-/* The Layers sheet's switches, Motion first, then Spacecraft: Sound's pattern, the state in the words and in ink when on. */
-.switch { display: grid; justify-items: start; gap: var(--space-2); }
-.switch-btn { padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); color: var(--ink-soft); }
+/* The Layers sheet's switches (Switch.tsx): the name, then the state in words and as a track with a knob, square like everything here. */
+.switch { display: grid; gap: var(--space-2); }
+.switch-btn { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); color: var(--ink-soft); text-align: left; }
+.switch-name { flex: 1; color: var(--ink); }
+.switch-track { position: relative; width: 32px; height: 16px; border: 1px solid var(--ink-faint); }
+.switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--ink-soft); transition: transform var(--dur-fast) var(--ease); }
 .switch-btn[aria-pressed="true"] { color: var(--ink); }
+.switch-btn[aria-pressed="true"] .switch-track { border-color: var(--ink); }
+.switch-btn[aria-pressed="true"] .switch-track::after { background: var(--ink); transform: translateX(16px); }
 .switch-btn[aria-disabled="true"] { cursor: default; }
-/* The standard ring, round the words: round the hit area it crossed the next row's top line. */
-.switch-btn:focus-visible { outline: none; }
-.switch-btn:focus-visible > span { outline: 2px solid var(--ink); outline-offset: 3px; }
-@media (hover: hover) { .switch-btn:not([aria-disabled="true"]):hover { color: var(--ink); } }
+.switch-btn[aria-disabled="true"] .switch-name { color: var(--ink-soft); }
+.switch-btn[aria-disabled="true"] .switch-track::after { background: var(--ink-faint); }
+@media (hover: hover) { .switch-btn:not([aria-disabled="true"]):hover .switch-track { border-color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .switch-track::after { transition: none; } }
+[data-motion="off"] .switch-track::after { transition: none; }
+/* The standard ring, inside the 48 px hit area, which reaches into the next row. */
+.switch-btn:focus-visible { outline-offset: calc(-1 * var(--space-2)); }
 /* Spacecraft: a ruled section, its switch, then a row per craft like the readouts' ledger; a row flies there. */
 .craft-layer { display: grid; gap: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .craft-list { max-width: 480px; border-top: 1px solid var(--line); }
@@ -347,6 +365,8 @@
    360 px wide, 640 px tall or less) take this form too: the full rail's band covered most of the scene there. */
 @media (max-width: 767px) and (max-height: 560px), (max-width: 359px) and (max-height: 640px) {
   .rail > .label-mono { display: none; }
+  .rail > .rail-home { display: block; grid-column: 1 / -1; order: 1; }
+  .body-list { order: 1; }
   .rail { grid-template-columns: minmax(0, 1fr) auto auto; }
   /* Name, MI · KM, then Details flush right: left to right in the DOM's order, so focus follows the line. */
   .rail .details-btn { grid-row: 1; grid-column: 3; }
