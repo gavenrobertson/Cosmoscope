@@ -515,8 +515,10 @@ export function coronaMaterial(size: number) {
 }
 
 /** How far the corona's glow reaches, in multiples of the visible disk's radius, for the label backing. */
-export function coronaReach(fall: number, limb: number, gain: number) {
+export function coronaReach(fall: number, limb: number, gain: number, far: number) {
   // A typical streamer (falloff about 0.9 x uFall, peak about 0.8 x gain) down to 0.04, about where
-  // 11 px text in --ink-soft still clears 4.5:1, plus a quarter radius for the bloom around the disk.
-  return (limb + 0.25 + Math.max(Math.log((0.8 * gain) / 0.04), 0) / (fall * 0.9)) / limb;
+  // 11 px text in --ink-soft still clears 4.5:1, plus a quarter radius for the bloom around the disk. Close up
+  // (far 0: stopped down, little bloom) it ends nearer: the text clears from about 1.3 radii out, measured.
+  const level = THREE.MathUtils.lerp(0.15, 0.04, far), bloom = THREE.MathUtils.lerp(0.06, 0.25, far);
+  return (limb + bloom + Math.max(Math.log((0.8 * gain) / level), 0) / (fall * 0.9)) / limb;
 }

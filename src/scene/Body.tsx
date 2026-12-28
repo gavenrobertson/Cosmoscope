@@ -215,7 +215,7 @@ function buildBody(def: BodyDef, maps: Overview) {
       cm.uniforms.uLimb.value = limb - 0.05;
       cm.uniforms.uFall.value = fall;
       cm.uniforms.uGain.value = gain;
-      glowScale = coronaReach(fall, limb, gain);
+      glowScale = coronaReach(fall, limb, gain, far);
     };
     corona.onBeforeRender = (_r, _s, camera) => {
       // Square to the line of sight, so the visible edge is a circle in the quad's plane.

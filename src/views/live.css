@@ -135,8 +135,9 @@
 }
 /* Fly to: three columns, a small real globe before each name (scripts/build-globes.py). Rows 28 px, all of it the target. */
 .body-list { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--space-2); }
-.body-list button { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 28px; font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
+.body-list button { display: flex; align-items: center; gap: var(--space-2); width: calc(100% + 2 * var(--space-1)); height: 28px; padding-inline: var(--space-1); margin-inline: calc(-1 * var(--space-1)); font: 400 11px/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); }
 .globe { flex: none; width: 18px; height: 18px; background: url("/globes.webp") calc(var(--i) * -18px) 0 / 162px 18px; }
+.body-list button:focus-visible { outline-offset: -2px; } /* inside the row: past it, it covered the line under the name above */
 .body-list-name { padding-block: 3px; border-block: 1px solid transparent; }
 .body-list [aria-current] { color: var(--ink); }
 .body-list [aria-current] .body-list-name { border-bottom-color: currentColor; }
@@ -283,6 +284,7 @@
 
 /* The Layers sheet's switches (Switch.tsx): the name, then the state in words and as a track with a knob, square like everything here. */
 .switch { display: grid; gap: var(--space-2); }
+.switch > .rail-action { justify-self: start; }
 .switch-btn { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); margin: calc(-1 * var(--space-3)); color: var(--ink-soft); text-align: left; }
 .switch-name { flex: 1; color: var(--ink); }
 .switch-track { position: relative; width: 32px; height: 16px; border: 1px solid var(--ink-soft); }
@@ -356,6 +358,11 @@
   .sheet { inset: var(--masthead-h) 0 var(--ruler-h) 0; width: auto; border-left: 0; border-top: 1px solid var(--line); }
 }
 
+/* Short upright phones (a small iPhone with its browser's bars): a tighter rail leaves the scene room above the clock. */
+@media (max-width: 767px) and (max-height: 660px) {
+  .rail .readouts { padding-block: var(--space-2); }
+  .body-list button { height: 24px; }
+}
 /* 560 px tall or less (phone landscape, 200 % zoom): a smaller clock, so the clock, the ruler and the
    rail all stay on screen (the page itself never scrolls: drags over the scene turn it). */
 @media (max-height: 560px) {

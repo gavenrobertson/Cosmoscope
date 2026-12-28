@@ -110,6 +110,8 @@ interface Rect { x0: number; x1: number; y0: number; y1: number }
 // The free band only changes with the layout, so it's measured once and again when the canvas changes
 // size or the canvas, rail, clock or masthead boxes do (a phone's rail grows with the selected body), not
 // every frame. Without ResizeObserver it's measured on every call.
+// THIN is the least height, in px, the scene is framed in: thinner than that, a body beside the clock is larger.
+const THIN = 50;
 // loose is the same down to the ruler, behind the clock: a body's room where the band is too short. Null under 80 px.
 let measured: { w: number; h: number; rect: Rect | null; loose: Rect | null } | null = null;
 const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { measured = null; });
@@ -127,7 +129,7 @@ function unwatchAll() {
 /**
  * The free band, in canvas pixels: above the clock, and from 768 px up below the masthead and left of
  * the rail's panel (the rail is beside the scene there), or on phones below the rail (a block under the
- * masthead). Null if it can't be measured or is under 120 px tall.
+ * masthead). Null if it can't be measured or is under THIN tall.
  */
 function freeBand(width: number, height: number): Rect | null {
   if (measured && measured.w === width && measured.h === height) return measured.rect;
@@ -156,11 +158,16 @@ function freeBand(width: number, height: number): Rect | null {
     live.toggleAttribute("data-band-short", y1 - y0 < 120); // too short to frame a body in, or to ring (phones)
     live.toggleAttribute("data-band-low", y1 - y0 < 180); // too short for the focus frame's key hint beside a body
   }
-  const rect = y1 - y0 < 120 ? null : { x0: 0, x1, y0, y1 };
+  const rect = y1 - y0 < THIN ? null : { x0: 0, x1, y0, y1 };
   const end = (document.querySelector(".ruler")?.getBoundingClientRect().top ?? h.bottom) - h.top;
   if (watcher) measured = { w: width, h: height, rect, loose: end - y0 < 80 ? null : { x0: 0, x1, y0, y1: end } };
   return rect;
 }
+
+/** How far inside the band the overview and the Sun keep: --space-4, or a sixth of a thin band. */
+const edge = (b: Rect) => Math.min(tokenNumber("--space-4"), (b.y1 - b.y0) / 6);
+/** Where to frame the scene: the free band, or where it's too short, the space down to the ruler. Null if that is too. */
+const room = (width: number, height: number) => freeBand(width, height) ?? measured?.loose ?? null;
 
 /**
  * The band a followed body is framed in, as a vertical view shift (a fraction of the canvas height,
@@ -168,7 +175,7 @@ function freeBand(width: number, height: number): Rect | null {
  * the token, and the whole height, if that is too, or it can't be measured.
  */
 function band(width: number, height: number) {
-  const b = freeBand(width, height) ?? measured?.loose;
+  const b = room(width, height);
   if (!b) return { shift: tokenNumber("--scene-shift-y"), height };
   return { shift: 0.5 - (b.y0 + b.y1) / 2 / height, height: b.y1 - b.y0 };
 }
@@ -222,9 +229,10 @@ interface Home { dist: number; pts: THREE.Vector3[]; crafts?: boolean }
  * sit outside the band. Null if the band can't be measured or is too short.
  */
 function overviewFit(fov: number, width: number, height: number, crafts: THREE.Vector3[]): Home | null {
-  const b = freeBand(width, height);
-  const m = tokenNumber("--space-4");
-  if (!b || b.x1 - b.x0 <= 2 * m) return null;
+  const b = room(width, height);
+  if (!b) return null;
+  const m = edge(b);
+  if (b.x1 - b.x0 <= 2 * m) return null;
   const fit = (pts: THREE.Vector3[]): Home => {
     let lo = 1, hi = 1e4; // the box shrinks as the camera backs off: bisect for the closest fit
     for (let i = 0; i < 40; i++) {
@@ -244,7 +252,7 @@ function overviewFit(fov: number, width: number, height: number, crafts: THREE.V
 }
 /** The overview's view shift: what it was fitted to, centred in the free band. */
 function overviewShift(home: Home, fov: number, width: number, height: number): Shift | null {
-  const b = freeBand(width, height);
+  const b = room(width, height);
   return b && centre(screenBox(home.pts, home.dist, fov, width, height), b, width, height);
 }
 
@@ -263,7 +271,7 @@ const WATCH_TILTS = [20, 40, 65, -25].map((d) => d * THREE.MathUtils.DEG2RAD);
  * where the light is half way in time; others are the bodies that could hide it.
  */
 function watchFit(ends: { at: THREE.Vector3; radius: number }[], path: THREE.Vector3[], half: THREE.Vector3, others: { at: THREE.Vector3; radius: number }[], from: THREE.Vector3, fov: number, width: number, height: number): Watch {
-  const b = freeBand(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
+  const b = room(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
   const m = Math.min(tokenNumber("--space-6"), (b.x1 - b.x0) / 5, (b.y1 - b.y0) / 5);
   const target = ends[0].at.clone().add(ends[1].at).multiplyScalar(0.5), span = ends[0].at.distanceTo(ends[1].at);
   const pts = ends.flatMap(({ at, radius }) => [0, 1, 2].flatMap((k) => [1, -1].map((s) => { const p = at.clone(); return p.setComponent(k, p.getComponent(k) + s * radius); })));
@@ -347,15 +355,15 @@ export function CameraRig() {
   // again, the overview is framed again, or the canvas or fov changes.
   const derived = useRef<{ band: typeof measured; fit: typeof homeFit.current; fov: number; w: number; h: number; sunNear: number; mid: Shift; wide: Shift } | null>(null);
   const layout = () => {
-    const W = size.width, H = size.height, b = freeBand(W, H) ?? measured?.loose ?? { x0: 0, x1: W, y0: 0, y1: H };
+    const W = size.width, H = size.height, b = room(W, H) ?? { x0: 0, x1: W, y0: 0, y1: H };
     const d = derived.current;
     if (d && measured && d.band === measured && d.fit === homeFit.current && d.fov === camera.fov && d.w === W && d.h === H) return d;
     // The overview orbits the Sun: no closer than where its whole disk, centred in the free band (down
     // to the ruler if that's too short), still fits the band's shorter side, --space-4 clear of its
     // edges (the clock's panel reaches --space-3 into the band once the Sun's glow is behind it).
-    const room = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 - tokenNumber("--space-4")); // px
+    const half = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 - edge(b)); // px
     // A sphere of radius R at distance d shows a disk of tan(asin(R / d)) / tan(fov / 2) half-heights.
-    const t = (room / (H / 2)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const t = (half / (H / 2)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     return (derived.current = {
       band: measured, fit: homeFit.current, fov: camera.fov, w: W, h: H,
       sunNear: Math.sqrt(1 + 1 / (t * t)),
@@ -381,7 +389,7 @@ export function CameraRig() {
         return;
       }
     }
-    if (!f) { lastCraft.current = null; offset(rest(following.current)); return; }
+    if (!f) { lastCraft.current = null; offset(sunAt.current && controls ? sunShift(camera.position.distanceTo(controls.target)) : rest(following.current)); return; }
     // Mid-flight: a new flight from here, to where the new size puts it, in the time that was left.
     const left = Math.max(cssMs("--dur-reveal"), f.dur * (1 - f.k));
     if (f.follow) {
@@ -592,7 +600,7 @@ export function CameraRig() {
 
   /** Whether the clock has carried a spacecraft the overview took in out of the free band. */
   function strayed() {
-    const b = homeFit.current?.crafts && freeBand(size.width, size.height);
+    const b = homeFit.current?.crafts && room(size.width, size.height);
     return !!b && CRAFT_IDS.some((id) => {
       if (!registry.crafts[id].flying) return false;
       pv.copy(registry.crafts[id].position).project(camera);

@@ -33,14 +33,14 @@ export function BodyRail() {
     ro?.observe(rail);
     for (const el of rail.children) ro?.observe(el);
     return () => { rail.removeEventListener("scroll", mark); ro?.disconnect(); };
-  }, [selected]);
+  }, [selected, home]);
 
   // A scrolled rail comes back to its top, so the selected body's name and readouts show: when a body is
-  // picked, unless the keyboard is in the rail (that would scroll the focused button out of view)...
+  // picked or left, unless the keyboard is in the rail (that would scroll the focused button out of view)...
   useEffect(() => {
     const rail = ref.current;
     if (rail && !rail.querySelector(":focus-visible")) rail.scrollTop = 0;
-  }, [selected]);
+  }, [selected, home]);
   // ...and when focus leaves the rail.
   function onBlur(e: React.FocusEvent<HTMLElement>) {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.scrollTop = 0;
