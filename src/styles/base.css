@@ -73,7 +73,8 @@ a { color: inherit; }
 [data-backing]::after {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
   inset: calc(-1 * var(--backing-y, var(--space-3))) calc(-1 * var(--backing-x, var(--space-3)));
-  background: var(--bg-raised); border: 1px solid var(--line);
+  /* A hair short of solid: Chromium can leave the canvas blank beside a solid box over it (812 x 375, a crossing). */
+  background: color-mix(in oklch, var(--bg-raised) 99.5%, transparent); border: 1px solid var(--line);
   opacity: 0;
 }
 [data-backing].is-backed::after { opacity: 1; }

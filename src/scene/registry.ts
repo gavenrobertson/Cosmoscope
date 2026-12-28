@@ -51,6 +51,8 @@ export const registry: {
   closeUp: boolean;
   camera: THREE.PerspectiveCamera | null;
   canvasHost: HTMLDivElement | null;
+  /** How far from a followed planet the camera frames it, or 0 (CameraRig). */
+  framed: number;
   /** The scene's orbit controls, for the view steps (viewSteps.ts) outside the Canvas. */
   controls: OrbitControls | null;
   /** Ends a camera flight at once, at its destination (CameraRig); does nothing between flights. */
@@ -58,7 +60,7 @@ export const registry: {
 } = {
   bodies: {},
   crafts: Object.fromEntries(CRAFT_IDS.map((id) => [id, { position: new THREE.Vector3(), flying: false, shown: false, marker: null }])) as unknown as Record<CraftId, CraftHandle>,
-  labels: {}, mark: null, ticks: [], craftTicks: null, light: { points: new Float32Array(0), pieces: 0, version: 0, shown: false }, lightTicks: null, pulse: new THREE.Vector3(), closeUp: false, camera: null, canvasHost: null, controls: null, endFlight: () => {},
+  labels: {}, mark: null, ticks: [], craftTicks: null, light: { points: new Float32Array(0), pieces: 0, version: 0, shown: false }, lightTicks: null, pulse: new THREE.Vector3(), closeUp: false, framed: 0, camera: null, canvasHost: null, controls: null, endFlight: () => {},
 };
 
 /** Where something is now, or null while it isn't in the scene. */

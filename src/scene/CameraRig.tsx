@@ -113,7 +113,8 @@ interface Rect { x0: number; x1: number; y0: number; y1: number }
 // THIN is the least height, in px, the scene is framed in: thinner than that, a body beside the clock is larger.
 const THIN = 50;
 // loose is the same down to the ruler, behind the clock: a body's room where the band is too short. Null under 80 px.
-let measured: { w: number; h: number; rect: Rect | null; loose: Rect | null } | null = null;
+// gap is loose between the clock (which grows a little as a crossing runs) and what's right of it.
+let measured: { w: number; h: number; rect: Rect | null; loose: Rect | null; gap: Rect | null } | null = null;
 const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { measured = null; });
 const watched = new Set<Element>();
 function watch(...els: (Element | null)[]) {
@@ -160,7 +161,10 @@ function freeBand(width: number, height: number): Rect | null {
   }
   const rect = y1 - y0 < THIN ? null : { x0: 0, x1, y0, y1 };
   const end = (document.querySelector(".ruler")?.getBoundingClientRect().top ?? h.bottom) - h.top;
-  if (watcher) measured = { w: width, h: height, rect, loose: end - y0 < 80 ? null : { x0: 0, x1, y0, y1: end } };
+  const loose = end - y0 < 80 ? null : { x0: 0, x1, y0, y1: end };
+  const left = clock.getBoundingClientRect().right - h.left + pad + tokenNumber("--space-5");
+  const right = buttons ? buttons.getBoundingClientRect().left - h.left - pad : x1;
+  if (watcher) measured = { w: width, h: height, rect, loose, gap: loose && right - left > 80 ? { ...loose, x0: left, x1: right } : loose };
   return rect;
 }
 
@@ -265,13 +269,13 @@ const EVEN = 0.4;
 /** How far over the ecliptic a crossing may be seen from, or under it: some spacecraft are far to the south. */
 const WATCH_TILTS = [20, 40, 65, -25].map((d) => d * THREE.MathUtils.DEG2RAD);
 /**
- * Both ends of a crossing in the free band, --space-6 clear of its edges for their labels: seen from whichever
+ * Both ends of a crossing in the free band (where it's too short, the gap beside the clock), --space-6 clear of its edges for their labels: seen from whichever
  * side shows the light's path longest, with no part of the trip end on and nothing in front of it, with
  * a lean to the planets' sunlit sides and to the side the camera is on. path is points along it, evenly spaced; half is
  * where the light is half way in time; others are the bodies that could hide it.
  */
 function watchFit(ends: { at: THREE.Vector3; radius: number }[], path: THREE.Vector3[], half: THREE.Vector3, others: { at: THREE.Vector3; radius: number }[], from: THREE.Vector3, fov: number, width: number, height: number): Watch {
-  const b = room(width, height) ?? { x0: 0, x1: width, y0: 0, y1: height };
+  const b = freeBand(width, height) ?? measured?.gap ?? { x0: 0, x1: width, y0: 0, y1: height };
   const m = Math.min(tokenNumber("--space-6"), (b.x1 - b.x0) / 5, (b.y1 - b.y0) / 5);
   const target = ends[0].at.clone().add(ends[1].at).multiplyScalar(0.5), span = ends[0].at.distanceTo(ends[1].at);
   const pts = ends.flatMap(({ at, radius }) => [0, 1, 2].flatMap((k) => [1, -1].map((s) => { const p = at.clone(); return p.setComponent(k, p.getComponent(k) + s * radius); })));
@@ -767,6 +771,7 @@ export function CameraRig() {
         if (keepLight(spot, away)) camera.position.copy(controls.target).add(away);
       }
     }
+    registry.framed = following.current && sel ? flyDist.current : 0;
     if (moved) camera.lookAt(controls.target);
   }, -1);
   return null;

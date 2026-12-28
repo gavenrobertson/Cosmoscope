@@ -79,7 +79,9 @@ export function Orbits() {
     let closeUp = false;
     for (const { def, orbit, ticks } of items) {
       const h = registry.bodies[def.id];
-      const near = !!h && inbound.k >= 1 && camera.position.distanceTo(h.group.position) < def.radius * 30;
+      // Within 30 radii, or where a thin band frames the followed planet from further than that.
+      const held = !!h && !!registry.framed && !!registry.controls && registry.controls.target.distanceTo(h.group.position) < def.radius;
+      const near = !!h && inbound.k >= 1 && camera.position.distanceTo(h.group.position) < Math.max(def.radius * 30, held ? registry.framed * 1.05 : 0);
       orbit.visible = ticks.visible = !near;
       closeUp ||= near;
     }
