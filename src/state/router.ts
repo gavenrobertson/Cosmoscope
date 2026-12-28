@@ -35,14 +35,11 @@ export function initRouter() {
     history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
   }
   window.addEventListener("popstate", () => setState({ view: viewFor(location.pathname), sheet: null }));
-  const shown = () => (getState().flight.home ? null : getState().selected);
-  let last = shown();
+  // Compared with the URL itself: Back, and the Mars view's link, bring one that names a body the camera has left.
   const sync = () => {
-    const now = shown();
-    if (now === last || getState().view !== "sky") return;
-    last = now;
-    const p = new URLSearchParams(location.search);
-    if (now) p.set("body", linkName(now)); else p.delete("body");
+    const s = getState(), p = new URLSearchParams(location.search), body = s.flight.home ? null : linkName(s.selected);
+    if (s.view !== "sky" || p.get("body") === body) return;
+    if (body) p.set("body", body); else p.delete("body");
     const q = p.toString();
     history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}`);
   };

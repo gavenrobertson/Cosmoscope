@@ -177,7 +177,7 @@ const fragment = /* glsl */ `
       // A boiling surface: convection cells with dark lanes between them and finer cells inside,
       // carried on a slowly changing current. The cells are far larger than real granules (about
       // 1,000 km) and turn over in seconds, not minutes, so the motion shows. The texture is
-      // strongest at the disk's centre and gone at the limb, where the surface is seen edge-on.
+      // strongest at the disk's centre and faint at the limb, where the surface is seen edge-on.
       // A layer smaller than a pixel fades out instead of sparkling, and isn't computed at all.
       vec3 q = n * 3.0 + vec3(0.0, 0.0, uTime * 0.02);
       vec3 warp = vec3(gnoise(q), gnoise(q + 5.2), gnoise(q + 9.7));
@@ -207,8 +207,8 @@ const fragment = /* glsl */ `
         float fold = 1.0 - abs(gnoise(n * 11.0 + warp * 3.5 + wob * 0.12 - vec3(uTime * 0.015, 0.0, 0.0))) * 2.6;
         threads = pow(max(fold, 0.0), 5.0) * smoothstep(-0.12, 0.3, ground) * f1;
       }
-      float heat = clamp(1.5 * ground + 0.4 * threads + 0.07 * cells + 0.16 * fine, -1.0, 1.0) * (0.35 + 0.65 * mu);
-      float surface = 1.0 + mu * (0.07 * cells + 0.16 * fine + 0.14 * finest + 0.06 * patches) + 0.75 * heat;
+      float heat = clamp(1.5 * ground + 0.4 * threads + 0.07 * cells, -1.0, 1.0) * (0.35 + 0.65 * mu);
+      float surface = 1.0 + mu * (0.07 * cells + 0.05 * fine + 0.14 * finest + 0.06 * patches) + 0.75 * heat;
       // The map keeps only a faint trace of its large-scale mottling: its colour and bright
       // patches (up to 2.5x its mean of 0.40) clipped to white and read as a hot spot. The trace is
       // a shift in hue at constant luminance, so the bloom halo doesn't swell and shrink as the Sun turns.
@@ -219,6 +219,9 @@ const fragment = /* glsl */ `
       // Limb darkening (Eddington); yellow-white at the centre, orange toward the limb.
       float limb = 0.4 + 0.6 * mu;
       vec3 tint = mix(vec3(1.0, 0.6, 0.36), vec3(1.0, 0.9, 0.78), pow(mu, 0.5));
+      // Close up, stopped down, the colour deepens, as in filtered white-light photos (uSun: Body.tsx).
+      float stopped = 1.0 - smoothstep(0.88, 3.1, uSun);
+      tint *= mix(vec3(1.0), mix(vec3(1.0, 0.66, 0.2), vec3(1.0, 0.85, 0.3), mu), stopped);
       // Hotter ground is yellower, cooler ground redder.
       tint *= vec3(1.0, 1.0 + 0.34 * heat, 1.0 + 0.6 * heat);
       gl_FragColor = vec4(photosphere * surface * limb * tint * uSun, 1.0);

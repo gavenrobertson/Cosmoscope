@@ -50,8 +50,9 @@ export function BodyRail() {
     <aside ref={ref} className="rail reveal" style={{ ["--i" as string]: 2 }} aria-labelledby="body-name" inert={covered} onBlur={onBlur} data-obstacle data-backing>
       {home ? <p className="label-mono rail-kicker">Selected</p> : (
         <button type="button" className="label-mono rail-kicker rail-home" onClick={(e) => {
-          // It goes with the click: the focus moves on to the list it leads back to.
-          e.currentTarget.parentElement!.querySelector<HTMLElement>(".body-list [aria-current]")?.focus({ preventScroll: true });
+          // It goes with the click: the focus moves on to the list, at the body selected (a spacecraft isn't in it).
+          const list = e.currentTarget.parentElement!.querySelector(".body-list")!;
+          (list.querySelector<HTMLElement>("[aria-current]") ?? list.querySelector("button")!).focus();
           goHome();
         }}><span aria-hidden="true">←</span> <span className="rail-home-name">Solar system</span></button>
       )}

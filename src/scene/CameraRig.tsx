@@ -110,7 +110,8 @@ interface Rect { x0: number; x1: number; y0: number; y1: number }
 // The free band only changes with the layout, so it's measured once and again when the canvas changes
 // size or the canvas, rail, clock or masthead boxes do (a phone's rail grows with the selected body), not
 // every frame. Without ResizeObserver it's measured on every call.
-let measured: { w: number; h: number; rect: Rect | null } | null = null;
+// loose is the same down to the ruler, behind the clock: a body's room where the band is too short. Null under 80 px.
+let measured: { w: number; h: number; rect: Rect | null; loose: Rect | null } | null = null;
 const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { measured = null; });
 const watched = new Set<Element>();
 function watch(...els: (Element | null)[]) {
@@ -156,17 +157,18 @@ function freeBand(width: number, height: number): Rect | null {
     live.toggleAttribute("data-band-low", y1 - y0 < 180); // too short for the focus frame's key hint beside a body
   }
   const rect = y1 - y0 < 120 ? null : { x0: 0, x1, y0, y1 };
-  if (watcher) measured = { w: width, h: height, rect };
+  const end = (document.querySelector(".ruler")?.getBoundingClientRect().top ?? h.bottom) - h.top;
+  if (watcher) measured = { w: width, h: height, rect, loose: end - y0 < 80 ? null : { x0: 0, x1, y0, y1: end } };
   return rect;
 }
 
 /**
  * The band a followed body is framed in, as a vertical view shift (a fraction of the canvas height,
- * like `--scene-shift-y`) to its centre and its height in pixels. The token, and the whole height,
- * if the band can't be measured or is too short.
+ * like `--scene-shift-y`) to its centre and its height in pixels. Down to the ruler if the band is too short;
+ * the token, and the whole height, if that is too, or it can't be measured.
  */
 function band(width: number, height: number) {
-  const b = freeBand(width, height);
+  const b = freeBand(width, height) ?? measured?.loose;
   if (!b) return { shift: tokenNumber("--scene-shift-y"), height };
   return { shift: 0.5 - (b.y0 + b.y1) / 2 / height, height: b.y1 - b.y0 };
 }
@@ -345,11 +347,11 @@ export function CameraRig() {
   // again, the overview is framed again, or the canvas or fov changes.
   const derived = useRef<{ band: typeof measured; fit: typeof homeFit.current; fov: number; w: number; h: number; sunNear: number; mid: Shift; wide: Shift } | null>(null);
   const layout = () => {
-    const W = size.width, H = size.height, b = freeBand(W, H) ?? { x0: 0, x1: W, y0: 0, y1: H };
+    const W = size.width, H = size.height, b = freeBand(W, H) ?? measured?.loose ?? { x0: 0, x1: W, y0: 0, y1: H };
     const d = derived.current;
     if (d && measured && d.band === measured && d.fit === homeFit.current && d.fov === camera.fov && d.w === W && d.h === H) return d;
-    // The overview orbits the Sun: no closer than where its whole disk, centred in the free band (the
-    // whole canvas if there's no band), still fits the band's shorter side, --space-4 clear of its
+    // The overview orbits the Sun: no closer than where its whole disk, centred in the free band (down
+    // to the ruler if that's too short), still fits the band's shorter side, --space-4 clear of its
     // edges (the clock's panel reaches --space-3 into the band once the Sun's glow is behind it).
     const room = Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2 - tokenNumber("--space-4")); // px
     // A sphere of radius R at distance d shows a disk of tan(asin(R / d)) / tan(fov / 2) half-heights.
@@ -561,6 +563,8 @@ export function CameraRig() {
     if (controls) controls.maxDistance = Math.max(600, dist * 1.5);
     if (sun) {
       const near = BODIES[0].radius * layout().sunNear * SUN_BACK, at = HOME_DIR.clone().multiplyScalar(near);
+      // The controls would hold it to the last size's limit before the next frame sets this one's.
+      if (controls) controls.minDistance = Math.min(controls.minDistance, near);
       start(new THREE.Vector3(), at, false, instant, dur, sunShift(near));
       sunAt.current = at.clone();
       return;
@@ -648,7 +652,7 @@ export function CameraRig() {
       if (isCraft(s.selected) && !spot) following.current = true;
     }
     if (watching.current) want.switched = false;
-    else if (s.flight.id !== lastFlight.current && placed) {
+    else if (s.flight.id !== lastFlight.current && (placed || (s.flight.home && s.flight.id > 0))) {
       moved = true;
       const first = lastFlight.current === -1, instant = s.flight.instant && lastFlight.current !== BACK;
       lastFlight.current = s.flight.id;
@@ -657,7 +661,7 @@ export function CameraRig() {
       // page's own opening view: a body picked before the scene was ready is a later flight, so it's flown to.
       if (s.flight.home) home(first || instant);
       else if (s.selected === "Sun") home(instant, undefined, true);
-      else {
+      else if (spot) {
         const dist = followDist(s.selected);
         const dir = sel ? arrival(spot, camera.position.clone().sub(controls.target).normalize(), sel.hasRing ? sel.pole : null) : new THREE.Vector3().setFromSpherical(craftFrame(s.selected, spot).at);
         flyDist.current = dist;
@@ -668,7 +672,7 @@ export function CameraRig() {
     // A link to a spacecraft whose path isn't here yet, or whose time isn't: the overview until then.
     else if (lastFlight.current === -1 && !homeAt.current && isCraft(s.selected)) { moved = true; home(true); }
     // A spacecraft picked for a day it isn't flying: nothing to follow, so the overview until the clock gets there.
-    else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && following.current) { moved = true; home(false); }
+    else if (s.flight.id !== lastFlight.current && !spot && s.crafts !== "loading" && (following.current || sunAt.current)) { moved = true; home(false); }
     // Someone following a spacecraft the clock has just taken off its path: the same, and back to it when it returns.
     else if (following.current && isCraft(s.selected) && !spot && s.crafts === "ready") { moved = true; home(false); lastFlight.current = BACK; }
     // Someone at a planet or the Sun stays there, whatever the switch does.

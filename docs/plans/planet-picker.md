@@ -23,7 +23,7 @@ Flying the live system is the primary action (`docs/brief.md`), and the way into
 - `Go to surface` still leads to the Mars view's placeholder blocks. It needs its own plan.
 
 ## Done when
-- [ ] Screenshots at 375 / 768 / 1440 reviewed, flaws fixed
-- [ ] `scripts/slop-scan.sh` clean
-- [ ] Defaults and bans checked by eye
-- [ ] Real copy in
+- [x] Screenshots at 375 / 768 / 1440 reviewed, flaws fixed
+- [x] `scripts/slop-scan.sh` clean
+- [x] Defaults and bans checked by eye
+- [x] Real copy in

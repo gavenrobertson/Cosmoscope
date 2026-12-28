@@ -6,7 +6,7 @@ import { DAY } from "../lib/day";
 import { tokenColor } from "../lib/oklch";
 import { displayTime, getState } from "../state/store";
 import { inbound } from "../state/arrival";
-import { reveal } from "./exposure";
+import { exposure, reveal } from "./exposure";
 import { motion } from "./motion";
 import { registry } from "./registry";
 
@@ -91,6 +91,8 @@ export function Orbits() {
       });
       whole.current = inbound.k >= 1;
     }
+    // Beside the Sun they all step back.
+    closeUp ||= inbound.k >= 1 && camera.position.length() < BODIES[0].radius * exposure.sunNear * 2;
     // While a pulse of light crosses, too, and their ticks go: its own are the ones to read.
     const crossing = getState().crossing !== null;
     closeUp ||= crossing;

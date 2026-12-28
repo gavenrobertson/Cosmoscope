@@ -117,7 +117,7 @@ export function setSpacecraft(on: boolean) {
   try { localStorage.setItem("cosmoscope.spacecraft", on ? "on" : "off"); } catch { /* private mode: this visit only */ }
   setState({ layers: { ...state.layers, spacecraft: on } });
   if (on) loadCrafts();
-  else if (isCraft(state.selected)) { setState({ selected: "Sun" }); goHome(); }
+  else if (isCraft(state.selected)) goHome("Sun");
 }
 /** The Light delay switch. */
 export function setLightDelay(on: boolean) {
@@ -131,5 +131,5 @@ export function selectBody(id: TargetId, travel = true, instant = false) {
   if (isCraft(id)) loadCrafts();
   setState({ selected: id, flight: travel ? { id: state.flight.id + 1, instant, home: false } : state.flight });
 }
-/** Back to the whole system; what's selected stays selected. */
-export const goHome = () => setState({ flight: { id: state.flight.id + 1, instant: false, home: true } });
+/** Back to the whole system; what's selected stays selected, unless it's gone. */
+export const goHome = (selected = state.selected) => setState({ selected, flight: { id: state.flight.id + 1, instant: false, home: true } });

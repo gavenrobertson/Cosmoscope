@@ -170,7 +170,7 @@ function buildBody(def: BodyDef, maps: Overview) {
       surface.getWorldPosition(sun);
       const R = surface.getWorldScale(scale).x * def.radius;
       const d = cam.distanceTo(sun) / R; // in Sun radii
-      // The Sun is never flown to (the overview orbits it), so its detail goes by distance, not by
+      // The Sun is seen from any distance (the overview orbits it too), so its detail goes by distance, not by
       // DetailDirector: the fine sphere (and its largest map, which LOOKS caps at the overview's 1k)
       // comes in once the overview map would show its texels (sharpDistance) and the Sun is in view,
       // and goes once the camera is a little farther out (not when it turns away), so neither edge
