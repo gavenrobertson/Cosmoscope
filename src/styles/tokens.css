@@ -35,7 +35,7 @@
   --dur-flight:  2600ms;
   --dur-arrival: 7600ms;
 
-  --clock-size: clamp(84px, 15vw, 236px);
+  --clock-size: clamp(96px, 9vw, 160px);
   --mark: 28px;
 
   /* Scene framing, read by the renderer: how far out the home view frames (scene
@@ -51,7 +51,7 @@
     --ruler-h: 56px;
     --masthead-h: 48px;
     --inset: var(--space-4);
-    --clock-size: 23vw;
+    --clock-size: min(23vw, 96px);
     --mark: 20px;
     --scene-frame: 14;
     --scene-shift-x: 0;
@@ -59,5 +59,5 @@
   }
 }
 @media (max-height: 560px) {
-  :root { --clock-size: clamp(48px, 16svh, 84px); }
+  :root { --clock-size: min(23vw, clamp(48px, 20svh, 84px)); }
 }

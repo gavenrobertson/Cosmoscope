@@ -1,6 +1,7 @@
 // Planet and Sun positions from astronomy-engine (VSOP87, arcsecond-level; no network).
 // Spacecraft positions come from JPL Horizons (src/lib/spacecraft.ts).
 import * as A from "astronomy-engine";
+import { correctionKm } from "./correction";
 import { CRAFT_IDS, craftDay, craftKm, isCraft, type CraftId } from "./spacecraft";
 
 export const AU_KM = 149597870.7;
@@ -62,14 +63,19 @@ export function kmToScene([x, y, z]: readonly [number, number, number], out: [nu
   return out;
 }
 
-export interface Readout { au: number; km: number; lightSec: number; rateKms: number; fromSun: boolean }
+export interface Readout {
+  km: number; lightSec: number; rateKms: number; fromSun: boolean;
+  /** Within a few km of JPL Horizons, so it can be shown in full. */
+  exact: boolean;
+}
 
-const planetAu = (id: BodyId, date: Date) => {
-  const v = A.GeoVector(id === "Earth" ? A.Body.Sun : (id as A.Body), date, true);
-  return Math.hypot(v.x, v.y, v.z);
+/** From Earth now to where the planet was when the light arriving now left it. From the Sun, for Earth. */
+const planetKm = (id: BodyId, date: Date) => {
+  const v = A.GeoVector(id === "Earth" ? A.Body.Sun : (id as A.Body), date, false);
+  return Math.hypot(v.x, v.y, v.z) * AU_KM;
 };
-/** From Earth now to where the craft was when it sent what arrives now, as GeoVector does for the planets. Null outside its path. */
-function craftAu(id: CraftId, date: Date) {
+/** The same for a spacecraft and its signal. Null outside its path. */
+function craftEarthKm(id: CraftId, date: Date) {
   const e = A.RotateVector(EQJ_ECL, A.HelioVector(A.Body.Earth, date)), now = craftDay(date);
   const from = (day: number) => {
     const p = craftKm(id, day);
@@ -78,29 +84,32 @@ function craftAu(id: CraftId, date: Date) {
   let km = from(now);
   // Just after launch the signal can have left before the path begins: the plain distance stands.
   for (let i = 0; km !== null && i < 3; i++) km = from(now - km / C_KMS / 86400) ?? km;
-  return km === null ? null : km / AU_KM;
+  return km;
 }
-const distanceAu = (id: TargetId, date: Date) => (isCraft(id) ? craftAu(id, date) : planetAu(id, date));
+/** The distance as computed here, before Horizons' correction (src/lib/correction.ts). */
+export const modelKm = (id: TargetId, date: Date) => (isCraft(id) ? craftEarthKm(id, date) : planetKm(id, date));
+const offKm = (id: TargetId, date: Date) => correctionKm(id === "Earth" ? "Sun" : id, date, isCraft(id));
 
 /** Distance from Earth (from the Sun, for Earth). Null for a spacecraft outside its path. */
 export function distanceKm(id: BodyId, date: Date): number;
 export function distanceKm(id: TargetId, date: Date): number | null;
 export function distanceKm(id: TargetId, date: Date) {
-  const au = distanceAu(id, date);
-  return au === null ? null : au * AU_KM;
+  const km = modelKm(id, date);
+  return km === null ? null : km - (offKm(id, date) ?? 0);
 }
 
 /** That distance, with its light time and range rate. */
 export function readout(id: BodyId, date: Date): Readout;
 export function readout(id: TargetId, date: Date): Readout | null;
 export function readout(id: TargetId, date: Date): Readout | null {
-  const au = distanceAu(id, date);
-  if (au === null) return null;
-  // The rate over the next minute, or in the last minute of a spacecraft's path, the one before.
-  const next = distanceAu(id, new Date(date.getTime() + 60000));
-  const rate = next !== null ? next - au : au - (distanceAu(id, new Date(date.getTime() - 60000)) ?? au);
-  const km = au * AU_KM;
-  return { au, km, lightSec: km / C_KMS, rateKms: (rate * AU_KM) / 60, fromSun: id === "Earth" };
+  const model = modelKm(id, date);
+  if (model === null) return null;
+  // The rate over the next minute, or in the last minute of a spacecraft's path, the one before. From the model
+  // alone, which has the rate to a few metres a second, so it doesn't jump where the corrections end.
+  const next = modelKm(id, new Date(date.getTime() + 60000));
+  const rate = next !== null ? next - model : model - (modelKm(id, new Date(date.getTime() - 60000)) ?? model);
+  const off = offKm(id, date), km = model - (off ?? 0);
+  return { km, lightSec: km / C_KMS, rateKms: rate / 60, fromSun: id === "Earth", exact: off !== null };
 }
 
 /** Greenwich apparent sidereal time, in hours. */

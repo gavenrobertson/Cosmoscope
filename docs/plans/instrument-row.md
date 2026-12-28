@@ -85,6 +85,6 @@ Fixed meanwhile: `STEADY` replaces `RANGE RATE`; screen readers hear units in wo
 - Units tracked like the labels (0.1em); the word space inside `M KM` pulled in.
 - Phones: the body list loses its top rule, which ran 9 px under the action link's underline.
 - From 768 px up the rail is always backed and pinned below the masthead instead of centred, so the ledger doesn't jump 23 px between bodies with and without a surface link.
-- Next: a distance you can watch change, see `live-distance.md`.
+- Next: a distance you can watch change, see `live-distance.md` (built 2026-12-28).
 - Short desktop windows (checked at 1280 x 720 and 1024 x 600): the rail starts higher and the photos move to the Details sheet, so it clears the scale note and the ruler; `.live` clips instead of hiding overflow, so keyboard focus can't scroll the UI out of place.
 - A body picked before the scene finished loading used to be ignored (the camera went to the overview). It's now flown to.

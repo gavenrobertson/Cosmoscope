@@ -131,7 +131,7 @@ function freeBand(width: number, height: number): Rect | null {
   const phone = width < 768;
   const host = registry.canvasHost, clock = document.querySelector(".clock"), rail = document.querySelector(".rail");
   const masthead = document.querySelector(".masthead"), top = phone ? rail : masthead;
-  // On phones the View buttons are a block beside the clock, or under 360 px wide a row above it.
+  // On phones the View buttons are a block beside the clock.
   const buttons = phone ? document.querySelector(".view-controls") : null;
   watch(host, clock, rail, masthead, buttons);
   if (!host || !top || !clock || !height) return null; // not cached: measured again once the panels exist

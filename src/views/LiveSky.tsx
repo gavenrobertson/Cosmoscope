@@ -116,7 +116,8 @@ export function AboutSheet({ sky = false }: { sky?: boolean }) {
       <section className="sheet-section" aria-labelledby="about-positions">
         <h3 className="label-mono" id="about-positions">Positions</h3>
         <p className="sheet-text">Computed in your browser for the second on the clock, with <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>. Each planet also faces the way it really does, except Venus, whose map is its clouds, and Jupiter and Saturn, whose maps are mosaics, so their storms aren&rsquo;t at their real longitudes.</p>
-        {crafts && fetched && <p className="sheet-text">Spacecraft follow their paths from <a href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a>, fetched {dayPlain(fetched)}.</p>}
+        <p className="sheet-text">Distances run from centre to centre, corrected with <a href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a>. The true distances of Uranus and Neptune are known less exactly than the last digits shown.</p>
+        {crafts && fetched && <p className="sheet-text">Spacecraft follow their paths from JPL Horizons, fetched {dayPlain(fetched)}.</p>}
       </section>
       {sky && (
         <section className="sheet-section" aria-labelledby="about-scale">

@@ -10,7 +10,7 @@ export type Phase = "idle" | "loading" | "failed" | "arriving" | "settled";
  *  body maps, Earth's lights and clouds, Saturn's rings, the stars. The server doesn't say how long a file is, so
  *  their sizes are kept here (`ls -l public/textures`; near enough will do: a file counts in full only once it's in). */
 const KB: Record<string, number> = {
-  "dawn/night": 60, "dawn/day": 130, app: 347,
+  "dawn/night": 60, "dawn/day": 130, app: 374,
   "Sun/color": 139, "Mercury/color": 130, "Venus/color": 86, "Earth/color": 87, "Mars/color": 133, "Jupiter/color": 121,
   "Saturn/color": 57, "Uranus/color": 4, "Neptune/color": 32, "Earth/night": 54, "Earth/clouds": 133, "Saturn/ring": 17, "Sky/stars": 322,
 };

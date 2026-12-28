@@ -47,13 +47,14 @@
 @media (hover: hover) { button.photo-frame:hover, .photo-grid a:hover .photo-frame { border-color: var(--ink-soft); } }
 
 /* Readouts (docs/plans/instrument-row.md): no box. Labels mono, values display face, units mono.
-   On phones one ruled row of three equal columns, the last set flush right, so the columns don't drift
-   from body to body; from 768 px up a ledger, one line per readout, because a three-digit distance and a
-   two-digit light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
+   On phones one ruled row of three columns, the first the widest for the full distance, the last flush
+   right; from 768 px up a ledger, one line per readout, because a three-digit distance and a two-digit
+   light time don't fit 280 px side by side (Jupiter, 652.4 M KM, 36 MIN 16 S). */
 .readouts {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2);
+  display: grid; grid-template-columns: 1.4fr 1fr auto; gap: var(--space-2);
   padding: var(--space-3) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
+.dist-short { display: none; }
 .readouts > div { display: grid; gap: var(--space-2); }
 .readouts > div:last-child { justify-items: end; }
 /* Inline, not flex, so the literal spaces between value and unit stay in the text (a copy gets
@@ -383,24 +384,12 @@
   .rail > .body-name { font: 400 11px/1.3 var(--font-mono); letter-spacing: 0.1em; }
 }
 
-/* Under 360 px wide the clock's digits (23vw) reach the block: the buttons sit above the clock instead, in one
-   row of six (a block three rows tall reached the rail's band at 320 x 568), its bottom --space-3 over the
-   clock's panel. The clock's height: its date and state lines, margins, and 0.7 of the time's size (as for the
-   rail above). */
-@media (max-width: 359px) {
-  .view-controls {
-    grid-template-columns: repeat(6, var(--space-5));
-    bottom: calc(var(--ruler-h) + var(--space-3) + 2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * 23vw + 2 * var(--space-3));
-  }
-}
-/* Under 360 px wide and 560 px tall (1280 x 1024 at 400 %) the row above the clock reached the masthead: back to
-   three rows of two at the bottom right, beside the smaller clock (two rows of three ran under its panel). */
+/* Under 360 px wide and 560 px tall (1280 x 1024 at 400 %) the block can be taller than the clock. */
 @media (max-width: 359px) and (max-height: 560px) {
   /* Bottom level with the clock's, or, where the clock is the shorter (under about 350 px tall), top level with its
      panel's top, so the two blocks share a top line --space-2 under the rail's band (320 x 256). The clock's height
      as for the rail above; the block's is three squares and two gaps. */
   .view-controls {
-    grid-template-columns: repeat(2, var(--space-5));
     bottom: min(calc(var(--ruler-h) + var(--space-3)),
       calc(var(--ruler-h) + 2 * var(--space-3) + 2 * 1.3 * 11px + var(--space-4) + var(--space-3) + 0.7 * var(--clock-size))
         - 3 * var(--space-5) - 2 * var(--space-2));
@@ -410,6 +399,9 @@
    columns left the labels a word space apart ("FROM EARTH LIGHT TIME"). */
 @media (max-width: 359px) {
   .readouts { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  /* No room for the full distance: "Light time" broke onto two lines beside Neptune's. */
+  .dist-full { display: none; }
+  .dist-short { display: block; }
 }
 /* Under 410 px the masthead's time goes (the clock below shows the same second, its date line ends in UTC); the
    live dot stays. With the logo mark, it's what doesn't fit. */

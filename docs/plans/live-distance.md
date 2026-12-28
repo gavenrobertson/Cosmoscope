@@ -1,5 +1,7 @@
 # Plan: a distance you can watch change
 
+**Status:** done 2026-12-28 (fresh code and render reviews, their findings fixed): built as option B, the full distance ticking, which is what the owner was offered and approved. It didn't need the Worker: `scripts/build-distances.mjs` asks JPL Horizons for each distance every 3 hours over 13 months and stores how far off the app's figure is (`src/data/distances.json`); `src/lib/correction.ts` takes that off. The figure is within 2.5 km of Horizons for the Sun, the planets, both Voyagers, New Horizons, Psyche and Juice, from 30 days back to 13 months ahead. Elsewhere it's rounded as before. Dropping astronomy-engine's aberration step also removed most of the 17,000 km error described below, everywhere. It has to be rerun before each publish (`npm run spacecraft` does it): a year without one and every distance is rounded again. Uranus's and Neptune's real distances are known less exactly than Horizons' own digits; About says so.
+
 From the render review (2026-12-15): at one decimal of millions, Mars's distance changes about once every two hours and light-time seconds every few hours. In a normal visit the readouts sit still and read like a static fact sheet, which works against "everything is where it is right now".
 
 ## Goal
@@ -36,7 +38,7 @@ The range rate is far more accurate (−14.914 vs −14.913 km/s, about 1 m/s ap
 - Is "since you arrived" clear to a non-specialist? The copy needs a read-aloud test (copy.md voice rules).
 
 ## Done when
-- [ ] Screenshots at 375 / 768 / 1440, including after a scrub and after a body switch
-- [ ] The difference agrees with Horizons over one hour to within 10 km for Mars and Jupiter
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] Fresh code and render review
+- [x] Screenshots at 375 / 768 / 1440, including after a scrub and after a body switch
+- [x] The difference agrees with Horizons over one hour to within 10 km for Mars and Jupiter
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] Fresh code and render review

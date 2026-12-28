@@ -39,12 +39,17 @@ a { color: inherit; }
 
 /* The oversized clock's digits: the page's (live.css) and the loading screen's (loader.css), which become one. */
 .clock-time {
-  display: block; font: 300 var(--clock-size)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
-  letter-spacing: -0.005em; color: var(--ink);
+  display: block; font: 400 var(--clock-size)/0.8 var(--font-display); font-variant-numeric: tabular-nums;
+  color: var(--ink); white-space: nowrap;
   /* The face has about 0.1em of space above its numerals: take it out of the top margin, so the gaps
      the eye sees are the scale's (20 px date to digits, 12 px digits to state) at every size. */
   margin: calc(var(--space-4) - 0.1em) 0 var(--space-3) -0.04em;
 }
+/* Barlow's colon sits on the baseline, for text: raised to the middle of the numerals. */
+.clock-colon { position: relative; top: -0.125em; margin-inline: 0.02em; }
+/* Seconds: small, on the same baseline. */
+.clock-sec { margin-left: 0.14em; font-size: 0.46em; }
+.clock-gap { font-size: 0; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;

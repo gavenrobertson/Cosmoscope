@@ -29,7 +29,12 @@ export function distParts(km: number, units: Units, fine = false): [string, stri
   const m = (v / 1e6).toFixed(1);
   return Number(m) < 1000 ? [m, `M ${u.d}`, `million ${u.word}`] : [(v / 1e9).toFixed(fine ? 3 : 2), `B ${u.d}`, `billion ${u.word}`];
 }
-/** The same figure on one line, for the scene labels: "157.1 M km". */
+/** Every mile or kilometre, where it's known (Readout.exact): ["87,512,345", "mi", "miles"]. */
+export function distFull(km: number, units: Units): [string, string, string] {
+  const u = UNIT[units];
+  return [Math.round(units === "imperial" ? km / KM_PER_MI : km).toLocaleString("en-US"), u.d, u.word];
+}
+/** The rounded figure on one line, for the scene labels: "157.1 M km". */
 export const distShort = (km: number, units: Units, fine = false) => { const [v, u] = distParts(km, units, fine); return `${v} ${u}`; };
 
 /**

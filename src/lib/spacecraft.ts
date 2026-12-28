@@ -11,7 +11,7 @@ export const isCraft = (id: string): id is CraftId => (CRAFT_IDS as readonly str
 /** Numbers per point: days since J2000 (TDB), x, y, z in km (heliocentric, ecliptic of J2000), then km/s. */
 const N = 7;
 export interface Path { points: number[]; start: Date; end: Date }
-interface File { fetched: string; paths: Record<CraftId, number[]> }
+export interface File { fetched: string; paths: Record<CraftId, number[]> }
 
 let paths: Partial<Record<CraftId, Path>> = {};
 /** The day the paths were fetched from Horizons. */
@@ -25,7 +25,9 @@ export const craftDate = (tt: number) => A.AstroTime.FromTerrestrialTime(tt).dat
 export async function loadPaths() {
   const r = await fetch("/spacecraft/paths.json");
   if (!r.ok) throw new Error(`Spacecraft paths: ${r.status}`);
-  const file = (await r.json()) as File;
+  usePaths((await r.json()) as File);
+}
+export function usePaths(file: File) {
   const next: typeof paths = {};
   for (const id of CRAFT_IDS) {
     const points = file.paths[id];
