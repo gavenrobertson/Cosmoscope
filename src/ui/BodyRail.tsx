@@ -7,6 +7,7 @@ import { Readouts } from "./Readouts";
 import { CraftGap, useCraftGap } from "./SpacecraftLayer";
 import { useRailCovered } from "./Sheet";
 import { UnitsSwitch } from "./UnitsSwitch";
+import { useFoldCue } from "./useFoldCue";
 
 /**
  * Selected body: right rail on tablet and desktop, top block on phones (docs/plans/rail-redesign.md).
@@ -21,19 +22,7 @@ export function BodyRail() {
   const surface = selected === "Mars", home = useStore((s) => s.flight.home);
   const ref = useRef<HTMLElement>(null);
 
-  // Where the rail scrolls (short windows, live.css), its fold cue: is-folded while more is below the fold.
-  useEffect(() => {
-    const rail = ref.current;
-    if (!rail) return;
-    const mark = () => rail.classList.toggle("is-folded",
-      getComputedStyle(rail).overflowY === "auto" && rail.scrollHeight - rail.scrollTop - rail.clientHeight > 1);
-    mark();
-    rail.addEventListener("scroll", mark, { passive: true });
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mark);
-    ro?.observe(rail);
-    for (const el of rail.children) ro?.observe(el);
-    return () => { rail.removeEventListener("scroll", mark); ro?.disconnect(); };
-  }, [selected, home]);
+  useFoldCue(ref, selected, home);
 
   // A scrolled rail comes back to its top, so the selected body's name and readouts show: when a body is
   // picked or left, unless the keyboard is in the rail (that would scroll the focused button out of view)...

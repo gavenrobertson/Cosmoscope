@@ -1,6 +1,6 @@
 import { DAY } from "./day";
 
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const pad = (n: number) => String(n).padStart(2, "0");
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

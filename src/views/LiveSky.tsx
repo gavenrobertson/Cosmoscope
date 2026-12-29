@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Scene } from "../scene/Scene";
 import { LabelLayer } from "../scene/LabelLayer";
 import { Masthead } from "../ui/Masthead";
@@ -108,11 +109,12 @@ function Credits() {
 }
 
 /** Shared with the Mars view, which leaves the sky's scale out: nothing on that view is drawn to it. */
-export function AboutSheet({ sky = false }: { sky?: boolean }) {
+export function AboutSheet({ sky = false, children }: { sky?: boolean; children?: ReactNode }) {
   const crafts = useStore((s) => sky && s.layers.spacecraft && s.crafts === "ready");
   return (
     <Sheet title="About">
       <p className="sheet-text about-lead">A real-time 3D solar system explorer. Everything is where it is right now.</p>
+      {children}
       <section className="sheet-section" aria-labelledby="about-positions">
         <h3 className="label-mono" id="about-positions">Positions</h3>
         <p className="sheet-text">Computed in your browser for the second on the clock, with <a href="https://github.com/cosinekitty/astronomy">astronomy-engine</a>. Each planet also faces the way it really does, except Venus, whose map is its clouds, and Jupiter and Saturn, whose maps are mosaics, so their storms aren&rsquo;t at their real longitudes.</p>

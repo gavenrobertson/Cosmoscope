@@ -11,6 +11,7 @@
 
   --scene-orbit: oklch(38% 0.01 70);
   --scene-tick:  oklch(66% 0.01 70);
+  --scene-mars:  oklch(69% 0.08 57);
 
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-body:    "Barlow", system-ui, sans-serif;

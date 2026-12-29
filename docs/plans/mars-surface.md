@@ -1,6 +1,6 @@
 # Plan: Mars surface
 
-Status: waiting for approval. Nothing is built. Replaces the placeholder boxes at `/mars`.
+Status: approved 2026-12-29. Step 1 (ground, rover and route) built; steps 2 to 4 to come.
 
 ## Goal
 Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` ends in empty boxes. The page should do for one rover what the sky does for the planets: **Perseverance is where it is right now.** Land beside it, see the ground it's on, the whole way it came, what time it is there, and the photos it just sent.
@@ -20,14 +20,14 @@ The rail, top to bottom, as in the sky: `← SOLAR SYSTEM` ending in `MI · KM`;
 | Route and position | NASA's rover-map files, no key | 712 stops and the path between them, up to sol 2072 |
 | Photo to place | the photo's site and drive numbers | 19 of 19 stops sampled across the mission match the route |
 | Heights | USGS, Mars Context Camera, 20 m, CC0 | Covers all 712 stops; agrees with NASA's own heights to about 1 m, 7 m at worst for 95 % |
-| Ground picture | the same set, 6 m, black and white | Same area. License still to confirm (the heights' page says CC0). 1.2 MB of heights and 2 MB of picture before tuning; a phone gets a quarter of the heights |
-| Mars time | worked out in the browser | Within 1 second of the times stamped on 100 or so photos, from sol 100 to 2082, after a fixed 6-second correction |
+| Ground picture | the same set, 6 m, black and white | Same area. CC0. As built: 0.7 MB of heights and 0.85 MB of picture; 0.24 and 0.42 MB on a phone |
+| Mars time | worked out in the browser | Within 3 seconds of the times stamped on 181 of 182 photos, from sol 100 to 2082 (one SkyCam frame is 10 off), on the mission's own clock longitude, 77.43° E |
 
 A throwaway 3D sketch from these files reads as a real place from about a mile up. Close to the ground the picture goes soft, so there's a zoom limit, as at the planets.
 
 ## Approach
 - **Terrain:** a build script (`scripts/build-mars.py`) crops the heights and picture to 14 × 11 miles round the route and writes them to `public/mars/`, in two sizes. True scale, heights not exaggerated. The picture is black and white, so it's tinted with Mars's own color; About says so.
-- **Light:** the Sun stands where it does at the rover on the time shown, so the ground has morning, noon and dusk. At night it dims but stays readable. The picture has some afternoon shading baked in; About says that too.
+- **Light:** the Sun stands where it does at the rover on the time shown, so the ground has morning, noon and dusk. At night it dims but stays readable. The picture's own afternoon shading is worked out from the heights and divided out; what's left, About says.
 - **The rover** is a marker with the logo's ticks, like the spacecraft: at true size it would be far under a pixel. `LAST REPORTED SOL 2072` when the position is older than the photos. Never a guessed position.
 - **Data:** the Worker gets two routes, `/api/mars/route` and `/api/mars/sol/<n>`, which trim and cache NASA's files (today's sol for 10 minutes, past sols for a week). Photos load straight from NASA, as in the sky. If NASA is down, the ground, the route saved at the last publish and the clock still work, and the photos say so with Try again.
 - **Choosing photos:** the feed is raw, so it includes black frames, blank sky, dots of the Sun and test strips. Small crops and files too light for their size are left out; on a sample of 56 photos that removed 25: every blank or Sun frame, and 8 faint views of a hazy horizon. Two half-black frames got through, so step 3 needs a check for those. Color comes before black and white. `ALL RAW PHOTOS` links to NASA's page for that sol. A sol with no photos says so and offers the nearest one that has some.
