@@ -1,7 +1,7 @@
-"""Builds the Mars surface's ground and Perseverance's route (docs/plans/mars-surface.md) into public/mars.
+"""Builds the Mars surface's ground (docs/plans/mars-surface.md) into public/mars. Perseverance's route on it is
+scripts/build-route.mjs's.
 
-  python3 scripts/build-mars.py          all of it; the two USGS files (46 MB) are kept in .cache/mars
-  python3 scripts/build-mars.py route    only the route, from NASA's rover-map files: before each publish
+  python3 scripts/build-mars.py    the two USGS files (46 MB) are kept in .cache/mars
 
 Needs numpy, pillow and tifffile.
 
@@ -9,15 +9,12 @@ ground-20.bin, ground-40.bin  heights every 20 m, and every 40 m for phones: gzi
                               row as differences from the point before, low bytes then high bytes
 picture-6.webp, -11.webp      the ground picture at 6 m, and at 11 m for phones, with the shading of the afternoon it
                               was taken in divided out, so the page can light the ground from where the Sun is now
-ground.json                   sizes, and where the corner is
-route.json                    every stop and the line between them, in metres from the corner
+ground.json                   sizes, and where the corner is (worker/route.ts has them too)
 """
 import gzip
 import json
 import os
-import sys
 import urllib.request
-from datetime import datetime, timezone
 
 import numpy as np
 from PIL import Image
@@ -29,7 +26,6 @@ FILES = {
     "heights.tif": USGS + "JEZ_ctx_B_soc_008_DTM_MOLAtopography_DeltaGeoid_20m_Eqc_latTs0_lon0.tif",  # doi.org/10.5066/P906QQT8
     "picture.tif": USGS + "JEZ_ctx_B_soc_008_orthoMosaic_6m_Eqc_latTs0_lon0.tif",  # doi.org/10.5066/P9GV1ND3, CC0
 }
-ROVER = "https://mars.nasa.gov/mmgis-maps/M20/Layers/json/"
 RADIUS = 3396190  # metres, of the sphere both maps are drawn on
 X0, Y0 = 4573663.250853, 1109693.140188  # their corner, in metres east and north
 STEP = 20
@@ -99,64 +95,5 @@ def ground():
     save("ground.json", json.dumps({"cols": COLS, "rows": ROWS, "low": low, "step": [round(STEP * SQUEEZE, 4), STEP], "east": X0, "north": Y0, "radius": RADIUS}).encode())
 
 
-def thin(p, tol):
-    """The points of a line that keep it within tol of where it was (Douglas and Peucker)."""
-    keep, todo = {0, len(p) - 1}, [(0, len(p) - 1)]
-    while todo:
-        a, b = todo.pop()
-        if b - a < 2:
-            continue
-        d, v = p[b] - p[a], p[a + 1:b] - p[a]
-        n = d @ d
-        off = v - np.outer(np.clip(v @ d / n, 0, 1), d) if n else v
-        far = np.hypot(off[:, 0], off[:, 1])
-        i = int(far.argmax())
-        if far[i] > tol:
-            keep.add(a + 1 + i)
-            todo += [(a, a + 1 + i), (a + 1 + i, b)]
-    return p[sorted(keep)]
-
-
-def route():
-    stops, drives = (json.loads(get(ROVER + f))["features"] for f in ("M20_waypoints.json", "M20_traverse.json"))
-
-    def place(lonlat):
-        a = np.radians(np.asarray(lonlat, float)[..., :2]) * RADIUS
-        return np.stack([(a[..., 0] - X0) * SQUEEZE, Y0 - a[..., 1]], -1)
-
-    # Where the rover was at the end of each sol it drove. NASA's running distance is 0 at a stop in the middle of a drive.
-    days, driven = {}, 0.0
-    for s in stops:
-        p = s["properties"]
-        driven = max(driven, p["dist_total_m"])
-        x, z = place(s["geometry"]["coordinates"])
-        days[p["sol"]] = [p["sol"], p["site"], p["drive"], round(float(x), 1), round(float(z), 1), round(s["geometry"]["coordinates"][2], 1), round(driven)]
-    # The line in pieces: a few drives start again from somewhere the rover had been, and nothing joins those.
-    pieces = []
-    for d in drives:
-        line, sol = place(d["geometry"]["coordinates"]), d["properties"]["sol"]
-        if pieces and np.hypot(*(line[0] - pieces[-1][-1][1][-1])) < 10:
-            pieces[-1].append((sol, line))
-        else:
-            pieces.append([(sol, line)])
-    out = []
-    for piece in pieces:
-        pts, sols = [], []
-        for sol, line in piece:
-            line = thin(line, 0.5)
-            for q in line if not pts else line[1:]:
-                pts.append([round(float(q[0]), 1), round(float(q[1]), 1)])
-                sols.append(sol)
-        out.append({"at": [c for q in pts for c in q], "sol": sols})
-    size = (COLS * STEP * SQUEEZE, ROWS * STEP)
-    for d in days.values():
-        assert 0 < d[3] < size[0] and 0 < d[4] < size[1], f"sol {d[0]} is off the map: widen it"
-    last = list(days.values())[-1]
-    print(f"{len(days)} stops to sol {last[0]}, {last[6] / 1609.344:.2f} miles, {sum(len(p['sol']) for p in out)} points in {len(out)} pieces")
-    save("route.json", json.dumps({"fetched": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "stops": list(days.values()), "line": out}, separators=(",", ":")).encode())
-
-
 os.makedirs(OUT, exist_ok=True)
-if sys.argv[1:] != ["route"]:
-    ground()
-route()
+ground()

@@ -7,6 +7,8 @@ export default defineConfig({
     name: "cosmoscope",
     compatibilityDate: "2026-12-01",
     entrypoint: "./worker/index.ts",
+    // Answers are kept as long as their Cache-Control says, so most visitors never wait for NASA.
+    cache: { enabled: true },
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*"],

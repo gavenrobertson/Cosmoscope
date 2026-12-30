@@ -1,6 +1,6 @@
 # Plan: Mars surface
 
-Status: approved 2026-12-29. Steps 1 (ground, rover and route) and 2 (clock and sol ruler) built; 3 and 4 to come.
+Status: approved 2026-12-29. Steps 1 (ground, rover and route), 2 (clock and sol ruler) and 3 (photos) built; 4 to come.
 
 ## Goal
 Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` ends in empty boxes. The page should do for one rover what the sky does for the planets: **Perseverance is where it is right now.** Land beside it, see the ground it's on, the whole way it came, what time it is there, and the photos it just sent.
@@ -9,7 +9,7 @@ Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` 
 1. **The real ground in 3D.** Jezero's floor, the river delta and the rim, with Perseverance's whole route drawn on it: 28 miles from the landing to where it stands. Turn, tilt and zoom with the sky's own controls and View buttons. Tapping the route goes to that day.
 2. **The time there.** The big clock shows the time of day at the rover, amber at now, with the sol (its Mars day number) above and the visitor's own time and UTC small below.
 3. **The Now Ruler in sols.** One tick a sol, from the landing (sol 0) to today, taller ticks on sols it drove. Drag it and the rover goes back along its route, at the same time of day. `NOW` returns.
-4. **The photos.** The rail shows three from the sol on the clock; Details shows them all, each with its camera, sol, local time and credit, and a link to NASA's full-size original. Each belongs to a stop, so its place shows on the route.
+4. **The photos.** The rail shows three from the sol on the clock; Details shows up to 24, each with its camera, sol, local time and credit, and a link to NASA's full-size original. Each belongs to a stop, so its place shows on the route.
 
 The rail, top to bottom, as in the sky: `← SOLAR SYSTEM` ending in `MI · KM`; `PERSEVERANCE`; three readouts (`DRIVEN`, `CLIMBED` since landing, `LIGHT TIME` to Earth); the photos; `DETAILS`.
 
@@ -30,7 +30,7 @@ A throwaway 3D sketch from these files reads as a real place from about a mile u
 - **Light:** the Sun stands where it does at the rover on the time shown, so the ground has morning, noon and dusk. At night it dims but stays readable. The picture's own afternoon shading is worked out from the heights and divided out; what's left, About says.
 - **The rover** is a marker with the logo's ticks, like the spacecraft: at true size it would be far under a pixel. `LAST REPORTED SOL 2072` when the position is older than the photos. Never a guessed position.
 - **Data:** the Worker gets two routes, `/api/mars/route` and `/api/mars/sol/<n>`, which trim and cache NASA's files (today's sol for 10 minutes, past sols for a week). Photos load straight from NASA, as in the sky. If NASA is down, the ground, the route saved at the last publish and the clock still work, and the photos say so with Try again.
-- **Choosing photos:** the feed is raw, so it includes black frames, blank sky, dots of the Sun and test strips. Small crops and files too light for their size are left out; on a sample of 56 photos that removed 25: every blank or Sun frame, and 8 faint views of a hazy horizon. Two half-black frames got through, so step 3 needs a check for those. Color comes before black and white. `ALL RAW PHOTOS` links to NASA's page for that sol. A sol with no photos says so and offers the nearest one that has some.
+- **Choosing photos:** the feed is raw, so it includes black frames, blank sky, dots of the Sun and test strips. Small crops and files too light for their size are left out; on a sample of 56 photos that removed 25: every blank or Sun frame, and 8 faint views of a hazy horizon. As built, the Worker also reads the small picture's bytes for the repeats a missing or burnt-out part leaves, and drops frames taken at night, before the mast was up, or of what's already there; on 22 sols from 0 to 2083 no blank, dark or half-black frame was left. It takes the left camera of each pair, up to 24 a sol. Color comes before black and white. `ALL RAW PHOTOS` links to NASA's page for that sol. A sol with no photos says so and offers the nearest one that has some.
 - **Arrival:** from `GO TO SURFACE`, start high over the crater and come down beside the rover over `--dur-flight`; a cut under reduced motion. The terrain loads only on this page, so the sky doesn't get slower.
 - **Phones:** same order as the sky's phone layout. `GO TO SURFACE` moves below the planet list there, so picking Mars no longer pushes the list down.
 - Tokens, type, motion, sheets, focus and labels are DESIGN.md's own. No new colors except the ground's tint, which goes in DESIGN.md as a scene token.
@@ -42,7 +42,7 @@ A throwaway 3D sketch from these files reads as a real place from about a mile u
 4. **Arrival, states and copy**, all sizes, then a fresh review, fixes and the preview.
 
 ## Files touched
-- `scripts/build-mars.py`, `public/mars/`, `worker/index.ts`
+- `scripts/build-mars.py`, `scripts/build-route.mjs`, `public/mars/`, `worker/` (`index.ts`, `photos.ts`, `route.ts`)
 - `src/views/MarsSurface.tsx`, `src/views/mars.css`, new `src/mars/` (terrain, route, camera) and `src/lib/mars.ts` (sol and time)
 - `src/ui/NowRuler.tsx` and `Clock.tsx` where they can be shared; `BodyRail.tsx` for the phone order
 - `docs/DESIGN.md` (Mars surface), `docs/copy.md`, `docs/brief.md` (data sources)
@@ -52,7 +52,7 @@ A throwaway 3D sketch from these files reads as a real place from about a mile u
 - **They refuse the ready-made panoramas** (403), so there's no stand-in-the-rover's-place view in this plan.
 - **Phones:** the terrain is the heaviest new thing. It must hold up on a mid-range phone, and this can't be measured here; it needs a try on a real one after step 1.
 - **The preview's Worker** is published separately from the site's files, so the two new routes need that step added.
-- **Photo choice** was tested on 7 recent sols. Older ones get a check in step 3.
+- **Photo choice** was looked at on 22 sols across the mission. NASA's feed is slow at times (a few seconds) and out for a moment now and then: the Worker asks twice and keeps what it gets.
 - **Left out:** Curiosity, the orbiters (also in the brief), the helicopter's flights, a 3D rover, wind recordings. Curiosity's position file works too, so it's the natural next one.
 
 ## Done when

@@ -45,9 +45,9 @@ Every planet, probe and rover sits at its real position for this second, every n
 |---|---|---|
 | Planet and Sun positions | astronomy-engine (VSOP87), computed in the browser for any time on the ruler | No network, no key |
 | Spacecraft positions | JPL Horizons API (`ssd.jpl.nasa.gov/api/horizons.api`), fetched into a file before each publish (`npm run spacecraft`, `docs/plans/spacecraft-layer.md`) | Works, no key |
-| Mars rover raw photos | NASA raw-image feed (`mars.nasa.gov/rss/api/?feed=raw_images`) | Works, no key. Perseverance, current sol |
+| Mars rover raw photos | NASA raw-image feed (`mars.nasa.gov/rss/api/?feed=raw_images`) | Works, no key; picked and kept by the Worker (`/api/mars/sol/<n>`). Perseverance, current sol |
 | Mars ground: heights and picture | USGS Mars 2020 landing maps, from Context Camera images (doi.org/10.5066/P906QQT8, P9GV1ND3; CC0), built into files by `scripts/build-mars.py` | Works, no key |
-| Perseverance's position and route | NASA's rover-map files (`mars.nasa.gov/mmgis-maps/M20/`), fetched before each publish (`python3 scripts/build-mars.py route`) | Works, no key. Undocumented |
+| Perseverance's position and route | NASA's rover-map files (`mars.nasa.gov/mmgis-maps/M20/`), by the Worker (`/api/mars/route`), and saved before each publish (`npm run route`) | Works, no key. Undocumented |
 | Mars Rover Photos API (api.nasa.gov) | — | **Archived by NASA.** Don't use |
 | Mission and planet photos | NASA Image and Video Library (`images-api.nasa.gov`) | Works, no key |
 | Solar flares and CMEs | DONKI (api.nasa.gov) | Needs own API key |

@@ -1,15 +1,16 @@
-import { Fragment, useRef } from "react";
+import { Fragment, useRef, type FocusEvent } from "react";
 import { readout } from "../lib/astro";
 import { count, dayPlain, lightTimeParts, type Units } from "../lib/format";
 import { solDate } from "../lib/mars";
 import { linkName } from "../lib/astro";
 import { followLink } from "../state/router";
-import { displayTime, useStore } from "../state/store";
+import { displayTime, setState, useStore } from "../state/store";
 import { useRailCovered } from "../ui/Sheet";
 import { UnitsSwitch } from "../ui/UnitsSwitch";
 import { useFoldCue } from "../ui/useFoldCue";
 import { useSecondTick } from "../ui/useNow";
 import { stopOn, type Stop } from "./ground";
+import { RoverPhotos } from "./RoverPhotos";
 import { useSol } from "./useSol";
 
 const FT = 0.3048, MI = 1609.344;
@@ -30,7 +31,10 @@ function Placed({ stops, sol, units }: { stops: Stop[]; sol: number; units: Unit
   return <>Drove {Math.round(units === "imperial" ? m / FT : m).toLocaleString("en-US")} {units === "imperial" ? "ft" : "m"} this sol</>;
 }
 
-/** The rover's rail on the sol shown: how far it had driven and climbed, how far off it was in light time, and how its place is known. */
+/** Scrolled in a short window, it comes back to its top when the focus leaves it (as BodyRail). */
+function onBlur(e: FocusEvent<HTMLElement>) { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.scrollTop = 0; }
+
+/** The rover's rail on the sol shown: how far it had driven and climbed, how far off it was in light time, how its place is known, and three of its photos. */
 export function RoverRail({ stops }: { stops: Stop[] | null }) {
   const selected = useStore((s) => s.selected), units = useStore((s) => s.units), covered = useRailCovered();
   const ref = useRef<HTMLElement>(null);
@@ -44,7 +48,7 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
     </div>
   );
   return (
-    <aside ref={ref} className="rail" aria-labelledby="rover-name" inert={covered} data-obstacle data-backing>
+    <aside ref={ref} className="rail" aria-labelledby="rover-name" inert={covered} onBlur={onBlur} data-obstacle data-backing>
       <a href={`/?body=${linkName(selected)}`} className="label-mono rail-kicker rail-home" onClick={followLink}><span aria-hidden="true">←</span> <span className="rail-home-name">Solar system</span></a>
       <UnitsSwitch />
       <h2 className="body-name is-craft" id="rover-name">Perseverance</h2>
@@ -60,6 +64,8 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
         </div>
       </dl>
       <p className="label-mono rover-reported">{stops ? <Placed stops={stops} sol={sol} units={units} /> : "\u00a0"}</p>
+      <RoverPhotos />
+      <div className="rail-actions"><button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button></div>
     </aside>
   );
 }

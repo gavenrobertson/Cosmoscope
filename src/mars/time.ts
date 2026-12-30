@@ -24,6 +24,8 @@ export function solsOn(ms: number, sols: number) {
 
 // While the ruler moves, its ticks go smoothly under the finger and the clock follows sol by sol.
 let loose: number | null = null;
+/** Whether the ruler is under a finger or on its way somewhere. */
+export const isMoving = () => loose !== null;
 /** The offset the ruler is drawn at. */
 export const rulerMs = () => loose ?? getState().offsetMs;
 /** Moves the ruler to an offset, and the clock to the nearest whole sol from where it started. */

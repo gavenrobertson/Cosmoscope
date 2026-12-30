@@ -3,11 +3,11 @@
 import * as THREE from "three";
 
 interface GroundFile { cols: number; rows: number; low: number; step: [number, number]; east: number; north: number; radius: number }
-/** The end of a sol the rover drove on: sol, NASA's site and drive numbers, metres east and south of the corner, height, metres driven. */
+/** From the Worker (worker/route.ts), or as saved at the last publish (scripts/build-route.mjs). The end of a sol the rover drove on: sol, NASA's site and drive numbers, metres east and south of the corner, height, metres driven. */
 type StopRow = [number, number, number, number, number, number, number];
 interface RouteFile { fetched: string; stops: StopRow[]; line: { at: number[]; sol: number[] }[] }
 
-export interface Stop { sol: number; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number; /** Its point on the track. */ point: number }
+export interface Stop { sol: number; site: number; drive: number; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number; /** Its point on the track. */ point: number }
 export interface Ground {
   cols: number; rows: number;
   /** Kilometres between points, east and south. */
@@ -42,13 +42,25 @@ async function heights(name: string, cols: number, rows: number, low: number, ze
   return h;
 }
 
+/** NASA's route as it is today. If that's slow to come or doesn't, the one the site was published with. */
+async function routeFile(): Promise<RouteFile> {
+  const saved = file("route.json").then((r) => r.json() as Promise<RouteFile>);
+  saved.catch(() => {}); // only wanted if today's doesn't come
+  try {
+    const r = await fetch("/api/mars/route", { signal: AbortSignal.timeout(3000) });
+    const today = r.ok ? await r.json() as RouteFile : null;
+    if (today?.stops.length && today.line.length) return today;
+  } catch { /* the saved one, then */ }
+  return saved;
+}
+
 /** Small screens and small graphics chips get the heights every 40 m and the picture at 11 m. */
 export const isSmall = (maxTexture: number) => maxTexture < 4096 || Math.min(screen.width, screen.height) < 768;
 
 export async function loadGround(small: boolean, anisotropy: number): Promise<Ground> {
   const picture = new THREE.TextureLoader().loadAsync(`/mars/picture-${small ? 11 : 6}.webp`);
   picture.catch(() => {}); // awaited below, after the files that say more about what went wrong
-  const [g, r] = await Promise.all([file("ground.json").then((r) => r.json() as Promise<GroundFile>), file("route.json").then((r) => r.json() as Promise<RouteFile>)]);
+  const [g, r] = await Promise.all([file("ground.json").then((r) => r.json() as Promise<GroundFile>), routeFile()]);
   const k = small ? 2 : 1, cols = g.cols / k, rows = g.rows / k;
   const zero = r.stops[0][5];
   const h = await heights(small ? "ground-40.bin" : "ground-20.bin", cols, rows, g.low, zero);
@@ -59,8 +71,8 @@ export async function loadGround(small: boolean, anisotropy: number): Promise<Gr
   let point = 0;
   const upTo = (sol: number) => { while (point + 1 < ground.track.sol.length && ground.track.sol[point + 1] <= sol) point++; return point; };
   const squeeze = g.step[0] / g.step[1];
-  ground.stops = r.stops.map(([sol, , , x, z, heightM, drivenM]) => ({
-    sol, heightM, drivenM, point: upTo(sol),
+  ground.stops = r.stops.map(([sol, site, drive, x, z, heightM, drivenM]) => ({
+    sol, site, drive, heightM, drivenM, point: upTo(sol),
     at: onGround(ground, x / 1000 - halfX, z / 1000 - halfZ),
     lat: ((g.north - z) / g.radius) * THREE.MathUtils.RAD2DEG,
     lon: ((g.east + x / squeeze) / g.radius) * THREE.MathUtils.RAD2DEG,

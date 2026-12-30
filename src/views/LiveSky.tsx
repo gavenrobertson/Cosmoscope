@@ -7,7 +7,7 @@ import { NowRuler } from "../ui/NowRuler";
 import { BodyRail } from "../ui/BodyRail";
 import { Headline } from "../ui/Headline";
 import { Sheet, useSheet } from "../ui/Sheet";
-import { PhotoGrid } from "../ui/Photos";
+import { BodyPhotos } from "../ui/Photos";
 import { DayTable } from "../ui/DayTable";
 import { CrossingStatus, LightLayer, WatchIt } from "../ui/LightLayer";
 import { ViewControls } from "../ui/ViewControls";
@@ -66,7 +66,7 @@ function DetailsSheet() {
       {isCraft(selected) ? <CraftDetails id={selected} /> : (
         <>
           <div className="headline-block"><Headline id={selected} /><WatchIt /></div>
-          <PhotoGrid key={selected} id={selected} />
+          <BodyPhotos key={selected} id={selected} />
           <DayTable id={selected} />
         </>
       )}
