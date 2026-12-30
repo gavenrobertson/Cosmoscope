@@ -20,7 +20,7 @@ export interface Hand {
 /** Pixels to a tick: a day in the sky, a sol on Mars. */
 export const perTick = () => (innerWidth >= 768 ? 6 : 5);
 
-/** box is the offset's opaque box over the ruler's right end, shown away from now: labels stop at its edge. */
+/** Returns what undoes it, with `draw` to paint it again when what `paint` reads has changed. box is the offset's opaque box over the ruler's right end, shown away from now: labels stop at its edge. */
 export function bindRuler(el: HTMLElement, cv: HTMLCanvasElement, box: HTMLElement, paint: (b: Brush) => void, hand: Hand) {
   const ctx = cv.getContext("2d")!;
   const draw = () => {
@@ -78,9 +78,9 @@ export function bindRuler(el: HTMLElement, cv: HTMLCanvasElement, box: HTMLEleme
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", up);
-  return () => {
+  return Object.assign(() => {
     unsub(); ro.disconnect(); window.clearInterval(tick);
     el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move);
     el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
-  };
+  }, { draw });
 }

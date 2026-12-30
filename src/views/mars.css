@@ -6,10 +6,13 @@
 @media (max-width: 767px) { .mars .clock-state { min-width: calc(27 * (1ch + 0.1em)); } }
 /* No reveal here: the rest of the page is up from the start, while the ground is still on its way. */
 .mars .view-controls { animation: none; }
+/* The rings lie on sunlit ground, not on a panel: --bg on both sides of them, as round the squares below. */
+.mars .scene-focus { box-shadow: 0 0 0 2px var(--bg), inset 0 0 0 2px var(--bg); }
+.mars .view-controls button:focus-visible > span { box-shadow: 0 0 0 7px var(--bg); }
 .mars .rail-home { text-decoration: none; }
 .mars .rover-reported { letter-spacing: 0.08em; }
-/* While the ground is on its way, or when it didn't come: in the middle of what the rail leaves. */
-.ground-state { position: absolute; z-index: 1; inset: var(--masthead-h) calc(var(--free-right, 0px) + var(--inset)) 0 var(--inset); display: grid; place-content: center; justify-items: center; gap: var(--space-2); }
+/* While the ground is on its way, or when it didn't come: in the middle of the most room the panels leave (freeBand). */
+.ground-state { position: absolute; z-index: 1; inset: var(--band, var(--masthead-h) 0 0); padding-inline: var(--space-2); display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; }
 /* The ground is as bright as --ink in places: a --bg edge round the squares, and heavier brackets. */
 .mars .craft-marker { width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg); }
 /* Where it came down: hollow, as the rover isn't there. */
@@ -48,9 +51,6 @@
   .mars .rail .details-btn { grid-column: 4; grid-row: 1; }
   .mars .rail[data-backing] { max-height: min(var(--rail-max), calc(var(--space-2) + 32px + var(--space-2)
     + 1px + 2 * var(--space-2) + 1.3 * 11px + var(--space-2) + 20px + var(--space-3) + 1px)); }
-}
-@media (max-width: 767px) {
-  .ground-state { inset: var(--free-top, 50%) var(--inset) var(--free-bottom, 0px); }
 }
 @media (max-width: 374px) {
   .mars .clock-state { min-width: 0; }

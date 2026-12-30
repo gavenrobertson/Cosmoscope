@@ -18,22 +18,23 @@ export function SolRuler({ stops }: { stops: Stop[] | null }) {
   const ruler = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLParagraphElement>(null);
   const offset = useStore((s) => s.offsetMs), isNow = offset === 0, sol = useSol();
 
+  // The sols it drove on come with the ground, which can arrive while the ruler is being dragged: it's bound once, and only painted again.
+  const drove = useRef(new Set<number>()), redraw = useRef(() => {});
   useEffect(() => {
-    const drove = new Set(stops?.map((s) => s.sol));
     const paint = ({ ctx, w, h, ink, soft, faint, accent, label }: Brush) => {
       const ppd = perTick(), now = solAt(new Date()), today = Math.floor(now), center = solAt(new Date(Date.now() + rulerMs())), half = w / 2 / ppd + 1;
       for (let d = Math.max(0, Math.floor(center - half)); d <= Math.min(today, center + half); d++) {
         const x = Math.round(w / 2 + (d - center) * ppd), named = d % LABELS === 0;
         // Today's tick is this moment; at now the amber needle is that mark (as in the sky's ruler).
         if (d === today) { if (getState().offsetMs !== 0) { ctx.fillStyle = accent; ctx.fillRect(Math.round(w / 2 + (now - center) * ppd) - 1, h * 0.38, 2, h * 0.62); } continue; }
-        const len = named ? h * 0.5 : drove.has(d) ? h * 0.32 : h * 0.16;
-        ctx.fillStyle = named ? ink : drove.has(d) ? soft : faint;
+        const len = named ? h * 0.5 : drove.current.has(d) ? h * 0.32 : h * 0.16;
+        ctx.fillStyle = named ? ink : drove.current.has(d) ? soft : faint;
         ctx.fillRect(x, h - len, 1, len);
         if (named) label(d ? `SOL ${d}` : "LANDING", x);
       }
     };
     let from = 0;
-    return bindRuler(ruler.current!, canvas.current!, box.current!, paint, {
+    const bound = bindRuler(ruler.current!, canvas.current!, box.current!, paint, {
       press: () => { stopGlide(); from = getState().offsetMs; },
       drag: (dx) => slide(from, from - (dx / perTick()) * SOL_MS),
       // A tap goes to the tick nearest the finger; on the needle it changes nothing.
@@ -44,7 +45,10 @@ export function SolRuler({ stops }: { stops: Stop[] | null }) {
         goToOffset(Math.abs(px) < 3 ? from : solsOn(from, tick - Math.floor(at)));
       },
     });
-  }, [stops]);
+    redraw.current = bound.draw;
+    return bound;
+  }, []);
+  useEffect(() => { drove.current = new Set(stops?.map((s) => s.sol)); redraw.current(); }, [stops]);
 
   function onKey(e: React.KeyboardEvent) {
     const by = KEYS[e.key];

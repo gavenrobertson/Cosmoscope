@@ -16,8 +16,9 @@ const first = () => LANDED - Date.now();
 
 /** The sol on the clock, with the time of day as its fraction. */
 export const solShown = () => solAt(displayTime());
-/** Whole sols on (or back) from an offset. Within half a sol of now, it's now. */
+/** Whole sols on (or back) from an offset. Within half a sol of now, it's now; none leaves it where it is. */
 export function solsOn(ms: number, sols: number) {
+  if (!Math.round(sols)) return ms;
   const to = ms + Math.round(sols) * SOL_MS;
   return to > -SOL_MS / 2 ? 0 : Math.max(to, first());
 }

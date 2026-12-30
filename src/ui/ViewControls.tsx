@@ -15,11 +15,11 @@ const BUTTONS = [
   { name: "Zoom out", glyph: "−", step: () => zoom(-1), zoom: true },
 ];
 
-export function ViewControls() {
+export function ViewControls({ off = false }: { /** There's nothing to turn: they keep their place, unseen. */ off?: boolean }) {
   // Every sheet covers the buttons (the side sheet from 768 px up, the full one on phones): out of the tab order then.
   const covered = useStore((s) => s.sheet !== null);
   return (
-    <div className="view-controls reveal" style={{ ["--i" as string]: 3 }} role="group" aria-label="View" inert={covered} data-obstacle>
+    <div className="view-controls reveal" style={{ ["--i" as string]: 3, visibility: off ? "hidden" : undefined }} role="group" aria-label="View" inert={covered} data-obstacle>
       {BUTTONS.map((b) => (
         <button key={b.name} type="button" aria-label={b.name} onClick={b.step}>
           <span aria-hidden="true" className={b.zoom ? "is-zoom" : undefined}>{b.glyph}</span>

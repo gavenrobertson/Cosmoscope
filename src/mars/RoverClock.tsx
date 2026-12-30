@@ -4,10 +4,10 @@ import { Digits } from "../ui/Digits";
 import { SOL_MS, solShown } from "./time";
 import { useMarsSecond } from "./useSol";
 
-/** "879 sols ago", or in hours for less than one; the last part of a sol isn't counted. */
+/** "879 sols ago", or in hours or minutes for less than one; the last part of a sol isn't counted. */
 export function agoText(ms: number) {
-  const sols = Math.floor(-ms / SOL_MS + 1e-6);
-  return sols >= 1 ? `${count(sols, "sol")} ago` : `${count(Math.floor(-ms / 3600000), "hour")} ago`;
+  const sols = Math.floor(-ms / SOL_MS + 1e-6), hours = Math.floor(-ms / 3600000);
+  return `${sols ? count(sols, "sol") : hours ? count(hours, "hour") : count(Math.floor(-ms / 60000), "minute")} ago`;
 }
 
 /** The oversized clock, in the time of day at the rover: amber at now, ink on any other sol. Below, when that is here. */

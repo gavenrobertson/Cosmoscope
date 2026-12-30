@@ -6,10 +6,9 @@ export interface RoverPhoto { id: string; camera: string; at: string; src: strin
 /**
  * photos: up to 24 of the sol's, in the order they were taken. lead: the three for the rail.
  * nearest: where there are none, the closest sol that has some.
+ * whole: NASA answered for all of it. What's missing is asked for again soon.
  */
-export interface SolPhotos { sol: number; photos: RoverPhoto[]; lead: number[]; nearest: number | null }
-/** ...and whether NASA answered for all of it: what's missing is asked for again soon. */
-export interface Found extends SolPhotos { whole: boolean }
+export interface SolPhotos { sol: number; photos: RoverPhoto[]; lead: number[]; nearest: number | null; whole: boolean }
 
 interface Raw {
   sol: number; imageid: string; site: number | string; drive: number | string; credit: string; date_taken_mars: string;
@@ -30,8 +29,8 @@ const LOOKS = 32, PAGES = 6;
 
 type Get = (url: string, seconds: number) => Promise<Response>;
 
-function feed(get: Get, from: number, to: number, seconds: number, { page = 0, num = 100, order = "desc" } = {}) {
-  const url = `${FEED}&num=${num}&page=${page}&order=sol+${order}&search=${ORDER.join("%7C")}&condition_2=${from}:sol:gte&condition_3=${to}:sol:lte`;
+function feed(get: Get, from: number, to: number, seconds: number, { page = 0, order = "desc" } = {}) {
+  const url = `${FEED}&num=100&page=${page}&order=sol+${order}&search=${ORDER.join("%7C")}&condition_2=${from}:sol:gte&condition_3=${to}:sol:lte`;
   return get(url, seconds).then((r) => r.json() as Promise<{ images: Raw[]; total_results: number | string }>);
 }
 
@@ -135,30 +134,32 @@ async function each<T, R>(list: T[], job: (x: T) => Promise<R>, wide = 6): Promi
   return out;
 }
 
-async function pick(get: Get, sol: number, seconds: number, looks: number): Promise<Found> {
-  const first = await feed(get, sol, sol, seconds), found = Number(first.total_results), pages = Math.min(PAGES, Math.ceil(found / 100));
+async function pick(get: Get, sol: number, seconds: number, looks: number): Promise<{ found: SolPhotos; looked: number }> {
+  const first = await feed(get, sol, sol, seconds), pages = Math.min(PAGES, Math.ceil(Number(first.total_results) / 100));
   const more = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => feed(get, sol, sol, seconds, { page: i + 1 }).catch(() => null)));
   const best = ranked([first, ...more].flatMap((p) => p?.images ?? [])).slice(0, looks);
   const good = await each(best, (x) => get(`${photo(x).src}_320.jpg`, 604800).then(async (r) => shows(new Uint8Array(await r.arrayBuffer()), x), () => null));
   const chosen = best.filter((_, i) => good[i]).slice(0, MOST);
+  // "No photos from this sol" has to be true: if what might have been one didn't come, it's a failure.
+  if (!chosen.length && good.includes(null)) throw new Error(`Sol ${sol}: its pictures didn't come`);
   // The rail's three: the first of each camera, then whatever comes next.
   const lead = chosen.filter((x, i) => chosen.findIndex((y) => y.camera.instrument === x.camera.instrument) === i);
   const three = [...new Set([...lead, ...chosen])].slice(0, 3);
   chosen.sort((a, b) => (a.date_taken_mars < b.date_taken_mars ? -1 : 1));
-  return { sol, photos: chosen.map(photo), lead: three.map((x) => chosen.indexOf(x)), nearest: null, whole: !more.includes(null) && !good.includes(null) };
+  return { looked: best.length + pages, found: { sol, photos: chosen.map(photo), lead: three.map((x) => chosen.indexOf(x)), nearest: null, whole: !more.includes(null) && !good.includes(null) } };
 }
 
 /** The newest sol there are photos from: a small file, and quick. */
 const newestSol = (get: Get) => get(LATEST, 600).then((r) => r.json() as Promise<{ latest_sol: number }>).then((r) => r.latest_sol);
-/** The next sol with photos, either way. The rover has never been quiet for 40 sols, and the feed is slow over more. */
+/** The next sol with photos worth a look, either way. The rover has never been quiet for 40 sols, and the feed is slow over more. */
 async function nearest(get: Get, sol: number, way: "before" | "after"): Promise<number | null> {
-  const r = way === "before" ? await feed(get, Math.max(0, sol - 40), sol - 1, 600, { num: 1 }) : await feed(get, sol + 1, sol + 40, 600, { num: 1, order: "asc" });
-  return r.images[0]?.sol ?? null;
+  const r = way === "before" ? await feed(get, Math.max(0, sol - 40), sol - 1, 600) : await feed(get, sol + 1, sol + 40, 600, { order: "asc" });
+  return r.images.find(usable)?.sol ?? null;
 }
 
 /** A sol's photos. Recent sols keep getting more for weeks, as the rover sends its backlog. */
-export async function solPhotos(get: Get, sol: number, now: number): Promise<Found> {
-  const found = await pick(get, sol, keep(sol, now), LOOKS);
+export async function solPhotos(get: Get, sol: number, now: number): Promise<SolPhotos> {
+  const { found } = await pick(get, sol, keep(sol, now), LOOKS);
   if (found.photos.length) return found;
   const newest = await newestSol(get);
   if (sol >= newest) { found.nearest = sol > newest ? newest : await nearest(get, sol, "before"); return found; }
@@ -167,14 +168,21 @@ export async function solPhotos(get: Get, sol: number, now: number): Promise<Fou
   return found;
 }
 /** The newest photos there are: back from the newest sol to one with three to show. */
-export async function newestPhotos(get: Get): Promise<Found> {
-  let sol: number | null = await newestSol(get), best: Found | null = null;
+export async function newestPhotos(get: Get): Promise<SolPhotos> {
+  let sol: number | null = await newestSol(get), best: SolPhotos | null = null;
   for (let i = 0, looks = LOOKS; i < 3 && sol !== null; i++) {
-    const found: Found = await pick(get, sol, 600, looks);
-    if (!best || found.photos.length > best.photos.length) best = found;
-    looks -= Math.min(looks, 8 + found.photos.length);
-    if (best.photos.length >= 3 || looks < 6) break;
-    sol = await nearest(get, sol, "before");
+    // One or two photos are better than none, if the sols before them don't come.
+    try {
+      const { found, looked }: { found: SolPhotos; looked: number } = await pick(get, sol, 600, looks);
+      if (!best || found.photos.length > best.photos.length) best = found;
+      looks -= looked;
+      if (best.photos.length >= 3 || looks < 6) break;
+      sol = await nearest(get, sol, "before");
+    } catch (e) {
+      if (!best?.photos.length) throw e;
+      best.whole = false;
+      break;
+    }
   }
   if (!best) throw new Error("The feed has no photos");
   return best;

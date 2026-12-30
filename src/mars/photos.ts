@@ -13,12 +13,13 @@ export interface PhotoState { /** "now", or the sol. */ of: number | "now"; foun
 /** Photos are asked for once the clock has stood on a sol this long and the ruler is still. */
 const SETTLE = 300;
 /** How long photos stand before they're asked for again. NASA gets new ones through the day. */
-const FRESH = 600000;
+const FRESH = 600000, PART = 60000; // PART: when some of it didn't come
 const had = new Map<number | "now", { found: SolPhotos; since: number }>();
 let state: PhotoState = { of: "now", found: null, failed: false };
 const listeners = new Set<() => void>();
 const show = (s: PhotoState) => { state = s; listeners.forEach((l) => l()); };
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+/** Calls back just before the photos shown change. */
+export const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const usePhotos = () => useSyncExternalStore(subscribe, () => state);
 
 let asking: AbortController | null = null;
@@ -30,7 +31,8 @@ async function ask(of: number | "now") {
     if (!r.ok) throw new Error(`Photos of ${of}: ${r.status}`);
     const found = await r.json() as SolPhotos;
     had.set(of, { found, since: Date.now() });
-    if (state.of === of) show({ of, found, failed: false });
+    // Asked again, the answer is mostly the same: nothing to change then.
+    if (state.of === of && JSON.stringify(found) !== JSON.stringify(state.found)) show({ of, found, failed: false });
   } catch (e) {
     if (mine.signal.aborted || state.of !== of || state.found) return;
     console.warn("The rover's photos didn't load", e);
@@ -44,7 +46,7 @@ export function retryPhotos() { show({ of: state.of, found: null, failed: false 
 export function usePhotoLoader() {
   const sol = useSol(), now = useStore((s) => s.offsetMs === 0), of = now ? "now" : sol;
   useEffect(() => {
-    const old = had.get(of), stale = () => { const h = had.get(of); return !h || Date.now() - h.since > FRESH; };
+    const old = had.get(of), stale = () => { const h = had.get(of); return !h || Date.now() - h.since > (h.found.whole ? FRESH : PART); };
     show({ of, found: old?.found ?? null, failed: false });
     let wait = 0;
     const soon = () => { wait = window.setTimeout(() => { if (isMoving()) soon(); else void ask(of); }, SETTLE); };

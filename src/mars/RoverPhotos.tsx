@@ -4,7 +4,7 @@ import { setState } from "../state/store";
 import { PhotoGrid, PhotosFailed, Thumbs } from "../ui/Photos";
 import { Sheet } from "../ui/Sheet";
 import type { Stop } from "./ground";
-import { retryPhotos, takenAt, usePhotos, type RoverPhoto } from "./photos";
+import { retryPhotos, subscribe, takenAt, usePhotos, type RoverPhoto } from "./photos";
 import { goToSol } from "./time";
 
 /** In the rail, a button that goes with what it did hands the focus on to Details. */
@@ -31,6 +31,8 @@ function None({ nearest, onGo }: { nearest: number | null; onGo?: () => void }) 
 /** In the rail (768 px and up, in windows tall enough): three from the sol on the clock. As tall whatever there is to show. */
 export function RoverPhotos() {
   const { of, found, failed } = usePhotos(), heading = useHeading();
+  // New photos can take the place of the one with the focus.
+  useEffect(() => subscribe(() => { if (document.activeElement?.closest(".rover-photos")) toDetails(); }), []);
   let body: ReactNode;
   const retry = <PhotosFailed onRetry={() => { toDetails(); retryPhotos(); }} />;
   if (failed) body = retry;

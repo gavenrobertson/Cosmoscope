@@ -29,7 +29,7 @@ export function MarsSurface() {
       <RoverClock />
       <RoverRail stops={ground?.stops ?? null} />
       <MarsScene ground={ground} onGround={setGround} />
-      <ViewControls />
+      <ViewControls off={!ground} />
       <SolRuler stops={ground?.stops ?? null} />
       {sheet === "details" && <RoverDetails stops={ground?.stops ?? null} />}
       {sheet === "about" && (

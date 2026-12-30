@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { cssMs } from "../lib/duration";
 import { tokenNumber } from "../lib/oklch";
-import { subscribe } from "../state/store";
+import { getState, subscribe, useStore } from "../state/store";
 import { easeInOut } from "../scene/flight";
 import { motion, useMotion } from "../scene/motion";
 import { registry } from "../scene/registry";
@@ -14,8 +14,8 @@ import { goToSol } from "./time";
 
 /** Where the view opens: this far from the rover, west-south-west of it and a mile or so up, looking back along the route. */
 const OPEN = { dist: 4, tilt: 18, from: 246 };
-/** Where the way in begins: this high over the route, steeply down on it, this many degrees round from OPEN. */
-const OVER = { dist: 30, tilt: 68, round: -65 };
+/** Where the way in begins: as far off as the whole route takes, steeply down on it, this many degrees round from OPEN. */
+const OVER = { tilt: 68, round: -65 };
 /** How fast the way in goes once the visitor wants to be there. */
 const HURRY = 3;
 /** The least tilt, in degrees over the ground: nearly level by the rover, a map's view of the whole route from far off. */
@@ -51,8 +51,8 @@ function sizeOf(label: HTMLElement) {
 }
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
-/** The band the rover is framed in. right and end: the rail and the ruler; blocks: the clock and the View buttons. Labels keep off all of them. */
-interface Free extends Box { blocks: Box[]; right: number; end: number }
+/** The band the rover is framed in. far: how far down it goes when the whole route is framed. right and end: the rail (or an open sheet) and the ruler; blocks: the clock and the View buttons. Labels keep off all of them. */
+interface Free extends Box { far: number; blocks: Box[]; right: number; end: number }
 /** What the panels leave open, in canvas pixels; the focus ring outlines it (scene.css). */
 export function freeBand(width: number, height: number): Free {
   const phone = width < 768, pad = tokenNumber("--space-3"), host = registry.canvasHost, page = host?.getBoundingClientRect();
@@ -68,15 +68,21 @@ export function freeBand(width: number, height: number): Free {
   const over = { x0: 0, x1, y0: top, y1: low }, beside = { x0: clock?.x1 ?? 0, x1: phone ? buttons?.x0 ?? x1 : x1, y0: top, y1: end };
   const whole = { ...over, y1: end }; // where the rover, in the middle, is well clear of the clock
   const room = (q: Box) => Math.min(q.x1 - q.x0, 1.5 * (q.y1 - q.y0));
+  const best = room(beside) > room(over) ? beside : over;
   const live = host?.closest<HTMLElement>(".live");
   if (live) {
+    // Where the message goes while there's no ground (mars.css).
+    live.style.setProperty("--band", `${Math.round(best.y0)}px ${Math.round(width - best.x1)}px ${Math.round(height - best.y1)}px ${Math.round(best.x0)}px`);
     live.style.setProperty("--free-top", `${Math.round(top)}px`);
     live.style.setProperty("--free-bottom", `${Math.round(height - low)}px`);
     live.style.setProperty("--free-right", `${Math.round(width - x1)}px`);
     live.toggleAttribute("data-band-short", low - top < 120);
     live.toggleAttribute("data-band-low", (phone ? low : end) - top < 180);
   }
-  return { ...(!phone && x1 / 2 > (clock?.x1 ?? 0) + tokenNumber("--space-6") ? whole : room(beside) > room(over) ? beside : over), blocks: [clock, buttons].filter((q) => q !== undefined), right: x1, end };
+  const band = !phone && x1 / 2 > (clock?.x1 ?? 0) + tokenNumber("--space-6") ? whole : best;
+  // From 768 px up an open sheet reaches further left than the rail. The view stays where it is; only the labels give way.
+  const right = !phone && getState().sheet !== null ? Math.min(x1, width - tokenNumber("--sheet-w")) : x1;
+  return { ...band, far: band === whole ? low : band.y1, blocks: [clock, buttons].filter((q) => q !== undefined), right, end };
 }
 
 const p = new THREE.Vector3(), aim = new THREE.Vector3();
@@ -100,14 +106,14 @@ export function MarsRig({ ground }: { ground: Ground }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   const gl = useThree((s) => s.gl), size = useThree((s) => s.size), invalidate = useThree((s) => s.invalidate);
-  const still = useMotion() !== "on";
+  const still = useMotion() !== "on", sheet = useStore((s) => s.sheet !== null);
   const { middle, reach } = useMemo(() => {
     const box = new THREE.Box3();
     for (const s of ground.stops) box.expandByPoint(s.at);
     const c = box.getCenter(new THREE.Vector3());
     return { middle: onGround(ground, c.x, c.z), reach: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 };
   }, [ground]);
-  const free = useRef<Free>({ x0: 0, x1: 0, y0: 0, y1: 0, blocks: [], right: 0, end: 0 });
+  const free = useRef<Free>({ x0: 0, x1: 0, y0: 0, y1: 0, far: 0, blocks: [], right: 0, end: 0 });
   const opened = useRef(false);
   /** The way in, 0 to 1 in time; null once it has landed. */
   const arriving = useRef<{ k: number; last: number; rate: number; hurry: boolean; dist: number } | null>(null);
@@ -156,7 +162,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
     const fit = () => {
       sizes.clear();
       const b = (free.current = freeBand(size.width, size.height));
-      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(b.x1 - b.x0, b.y1 - b.y0) / size.height);
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(b.x1 - b.x0, b.far - b.y0) / size.height);
       controls.maxDistance = THREE.MathUtils.clamp(reach / Math.max(half, 0.01), 18, 50);
       invalidate();
     };
@@ -166,7 +172,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
       if (motion.reduced) open();
       else {
         controls.enabled = false;
-        arriving.current = { k: 0, last: 0, rate: 1, hurry: false, dist: Math.min(OVER.dist, controls.maxDistance) };
+        arriving.current = { k: 0, last: 0, rate: 1, hurry: false, dist: controls.maxDistance };
       }
     }
     const ro = new ResizeObserver(fit);
@@ -174,7 +180,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
     let gone = false;
     document.fonts?.ready.then(() => { if (!gone) fit(); });
     return () => { gone = true; ro.disconnect(); };
-  }, [camera, controls, ground, reach, size.width, size.height, invalidate]);
+  }, [camera, controls, ground, reach, size.width, size.height, sheet, invalidate]);
 
   /** Beside the rover, as the view opens. */
   function open() {
@@ -221,7 +227,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
     }
     camera.lookAt(controls.target);
     // The rover a little under the middle of what the panels leave, with its route beyond it.
-    const { x0, x1, y0, y1 } = free.current, W = size.width, H = size.height;
+    const { x0, x1, y0 } = free.current, y1 = THREE.MathUtils.lerp(free.current.y1, free.current.far, out), W = size.width, H = size.height;
     const sx = Math.round(W / 2 - (x0 + x1) / 2), sy = Math.round(H / 2 - (y0 + (y1 - y0) * THREE.MathUtils.lerp(0.6, 0.5, out)));
     if (!camera.view || camera.view.offsetX !== sx || camera.view.offsetY !== sy || camera.view.fullWidth !== W || camera.view.fullHeight !== H) camera.setViewOffset(W, H, sx, sy, W, H);
     camera.updateMatrixWorld();

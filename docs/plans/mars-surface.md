@@ -51,14 +51,16 @@ A throwaway 3D sketch from these files reads as a real place from about a mile u
 - **NASA's rover-map files aren't a documented service.** They could move. The last good copy ships with the site.
 - **They refuse the ready-made panoramas** (403), so there's no stand-in-the-rover's-place view in this plan.
 - **Phones:** the terrain is the heaviest new thing. It must hold up on a mid-range phone, and this can't be measured here; it needs a try on a real one after step 1.
-- **The preview's Worker** is published separately from the site's files, so the two new routes need that step added.
+- **The preview's Worker** is published separately from the site's files, so the two new routes went into it as well; there the route and photos of twelve sols answered in 0.4 to 3.3 seconds the first time, 0.2 after.
 - **Photo choice** was looked at on 22 sols across the mission. NASA's feed is slow at times (a few seconds) and out for a moment now and then: the Worker asks twice and keeps what it gets.
 - **Left out:** Curiosity, the orbiters (also in the brief), the helicopter's flights, a 3D rover, wind recordings. Curiosity's position file works too, so it's the natural next one.
 
 ## Done when
-- [ ] Sol, time, position and distance checked against NASA's own page for three sols, one of them today's
-- [ ] Every photo shown carries its camera, sol, time and credit
-- [ ] NASA down, no photos, slow network and reduced motion each looked at
-- [ ] Screenshots at 375 / 768 / 1440, and a phone on its side, reviewed, flaws fixed
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] Real copy in, no placeholder left at `/mars`
+- [x] Sol, time, position and distance checked against NASA's own files for three sols, one of them the latest: places within 10 cm, distances the same. Sunrise and sunset within 35 seconds of NASA's on seven sols; 28.10 miles on 11 Oct 2026, as NASA reported
+- [x] Every photo shown carries its camera, sol, time and credit
+- [x] NASA down, no photos, slow network and reduced motion each looked at
+- [x] Screenshots at 375 / 768 / 1440, and a phone on its side, reviewed, flaws fixed
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] Real copy in, no placeholder left at `/mars`
+
+**Known and left:** `GO TO SOL` can lead to a sol whose frames all turn out blank (221 offers 219); a mid-range phone, Safari, Firefox and a screen reader are still to be tried.
