@@ -1,6 +1,6 @@
 # Plan: Curiosity
 
-Status: approved 2026-12-30. Step 1 is built; steps 2 and 3 aren't started.
+Status: approved 2026-12-30. Steps 1 and 2 are built; step 3 isn't started.
 
 ## Goal
 The Mars view does for one rover what the sky does for the planets. This adds the other one that's driving: **Curiosity is where it is right now too**, partway up a mountain, 14 years in. Same page, same controls, a different place: a second reason to stay on Mars, and the longest rover trip there is to scrub through.
@@ -56,7 +56,9 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 - `docs/copy.md`, `docs/DESIGN.md`, `docs/brief.md` (data sources)
 
 ## Risks / open questions
-- **Photo choice is the largest unknown.** Checking color photos means reading files up to eight times bigger than Perseverance's, on a free server plan with little computing time. If that's too much, we judge them by size and by the very small copies.
+- **Photo choice was the largest unknown.** Solved: the Worker reads NASA's very small copies (1 to 6 KB each, 32 at most a sol), about 10 ms of computing here. To check on Cloudflare itself with the preview.
+- **The very small copies are in color**, also where the large photo is gray. So the rail shows Mastcam in color, and Details the same photo in gray, and says why. Laying that color over the gray photo would work; it's a question for the user, since this plan says we don't color them in.
+- **Some sols have few photos worth showing**: sol 1 only blurred ones through dust covers, sol 5118 only films of clouds. The page offers the nearest sol that has some.
 - **The steep ground** may show the route passing behind ridges more than at Jezero, and the start of the way down has to clear Mount Sharp.
 - **The photo service isn't documented**, like the rover-map files. If it's down, the page says so with Try again, as now.
 - **The terms of use** of the USGS Gale maps: read. No limits, credit asked for; it's in About.
@@ -66,8 +68,8 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 ## Done when
 - [ ] Position, distance, climb and time checked against NASA's own figures for three sols, one the latest
 - [ ] Perseverance's page compared before and after: same pictures, same numbers
-- [ ] At least 20 sols of photos looked at: no blank, dark or half-missing frame
-- [ ] Each photo carries its camera, sol, time and credit
+- [x] At least 20 sols of photos looked at: no blank, dark or half-missing frame
+- [x] Each photo carries its camera, sol, time (where NASA gives when it was taken) and credit
 - [ ] NASA down, no photos, slow network, reduced motion each looked at
 - [ ] Screenshots at 375 / 768 / 1440 and a phone on its side reviewed, flaws fixed
 - [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye

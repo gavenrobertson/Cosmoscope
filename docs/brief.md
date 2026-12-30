@@ -48,6 +48,7 @@ Every planet, probe and rover sits at its real position for this second, every n
 | Mars rover raw photos | NASA raw-image feed (`mars.nasa.gov/rss/api/?feed=raw_images`) | Works, no key; picked and kept by the Worker (`/api/mars/sol/<n>`). Perseverance, current sol |
 | Mars ground: heights and picture | USGS Mars 2020 landing maps, from Context Camera images (doi.org/10.5066/P906QQT8, P9GV1ND3; CC0), built into files by `scripts/build-mars.py` | Works, no key |
 | Gale crater's ground: heights and picture | USGS Gale mosaics (`MSL_Gale_DEM_Mosaic_1m_v3`, `MSL_Gale_Orthophoto_Mosaic_25cm_v3`; F. J. Calef III and T. Parker, from HiRISE, CTX and HRSC images), read in parts by `scripts/build-mars.py` | Works, no key. No limits on use; credit asked for |
+| Curiosity's raw photos | NASA's raw-image service (`mars.nasa.gov/api/v1/raw_image_items/`) | Works, no key. Undocumented. Picked by the Worker from NASA's very small copies (`/api/mars/curiosity/sol/<n>`) |
 | Curiosity's position and route | NASA's rover-map files (`mars.nasa.gov/mmgis-maps/MSL/`), by the Worker (`/api/mars/curiosity/route`), and saved before each publish (`npm run route`) | Works, no key. Undocumented |
 | Perseverance's position and route | NASA's rover-map files (`mars.nasa.gov/mmgis-maps/M20/`), by the Worker (`/api/mars/route`), and saved before each publish (`npm run route`) | Works, no key. Undocumented |
 | Mars Rover Photos API (api.nasa.gov) | — | **Archived by NASA.** Don't use |

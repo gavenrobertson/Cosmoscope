@@ -17,7 +17,7 @@ import "./mars.css";
 
 /** Mars: the ground round one of the rovers, its whole route, and the rover where NASA last reported it (docs/plans/mars-surface.md, curiosity.md). */
 export function MarsSurface() {
-  const sheet = useSheet(), { id, name, photos } = useRover();
+  const sheet = useSheet(), { id, name } = useRover();
   const [ground, setGround] = useState<Ground | null>(null);
   useLayoutEffect(() => { enterMars(); return leaveMars; }, []);
   usePhotoLoader();
@@ -32,7 +32,7 @@ export function MarsSurface() {
       <MarsScene ground={ground} onGround={setGround} />
       <ViewControls off={!ground} />
       <SolRuler stops={ground?.stops ?? null} />
-      {sheet === "details" && photos && <RoverDetails stops={ground?.stops ?? null} />}
+      {sheet === "details" && <RoverDetails stops={ground?.stops ?? null} />}
       {sheet === "about" && (
         <AboutSheet>
           <section className="sheet-section" aria-labelledby="about-ground">
@@ -42,7 +42,7 @@ export function MarsSurface() {
             <p className="sheet-text">A sol is a day on Mars: 24 hours 40 minutes of ours. They&rsquo;re counted from the landing, and the big clock splits each into 24 hours of its own, as the mission&rsquo;s does. Drag the ruler, or pick a place on the route, to go back to another sol at the same time of day. Taller ticks are sols it drove.</p>
             {id === "perseverance"
               ? <p className="sheet-text">Heights and picture: <a href="https://doi.org/10.5066/P906QQT8">USGS</a>, from NASA/JPL-Caltech/MSSS Context Camera images. Route and photos: NASA/JPL-Caltech, the photos with those who run each camera.</p>
-              : <p className="sheet-text">Heights and picture: Fred J. Calef III and Timothy Parker, NASA/JPL-Caltech, <a href="https://astrogeology.usgs.gov/search/map/mars_msl_gale_merged_dem_1m">published by USGS</a>, from images by the University of Arizona, MSSS and ESA/DLR/FU Berlin. Route: NASA/JPL-Caltech.</p>}
+              : <p className="sheet-text">Heights and picture: Fred J. Calef III and Timothy Parker, NASA/JPL-Caltech, <a href="https://astrogeology.usgs.gov/search/map/mars_msl_gale_merged_dem_1m">published by USGS</a>, from images by the University of Arizona, MSSS and ESA/DLR/FU Berlin. Route and photos: NASA/JPL-Caltech, the color ones with MSSS.</p>}
           </section>
         </AboutSheet>
       )}

@@ -1,11 +1,11 @@
 // The rover's photos of the sol on the clock, or at now its newest ones (worker/photos.ts picks them).
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { RoverPhoto, SolPhotos } from "../../worker/photos";
 import { useStore } from "../state/store";
 import type { Stop } from "./ground";
 import { stopOn } from "./ground";
 import { isMoving } from "./time";
-import { theRover, useRover } from "./rovers";
+import { theRover } from "./rovers";
 import { useSol } from "./useSol";
 
 export type { RoverPhoto, SolPhotos };
@@ -46,10 +46,9 @@ export function retryPhotos() { show({ of: state.of, found: null, failed: false 
 
 /** Keeps the photos with the clock. Once, in the Mars view. */
 export function usePhotoLoader() {
-  const { photos } = useRover();
   const sol = useSol(), now = useStore((s) => s.offsetMs === 0), of = now ? "now" : sol;
-  useEffect(() => {
-    if (!photos) return;
+  // Before anything is drawn, or the other rover's would show for a moment.
+  useLayoutEffect(() => {
     const old = had.get(key(of)), stale = () => { const h = had.get(key(of)); return !h || Date.now() - h.since > (h.found.whole ? FRESH : PART); };
     show({ of, found: old?.found ?? null, failed: false });
     let wait = 0;
@@ -57,11 +56,12 @@ export function usePhotoLoader() {
     if (stale()) soon();
     const again = window.setInterval(() => { if (!document.hidden && stale()) void ask(of); }, 60000);
     return () => { clearTimeout(wait); clearInterval(again); asking?.abort(); };
-  }, [of, photos]);
+  }, [of]);
 }
 
 /** Where a photo was taken, if not where the rover is shown that sol: before or on that sol's drive, or since the last place NASA reported. */
 export function takenAt(p: RoverPhoto, sol: number, stops: Stop[]): "before" | "during" | "unmapped" | null {
+  if (p.site === null || p.drive === null) return null; // NASA doesn't say
   const last = stops[stops.length - 1], here = stopOn(stops, sol), then = stops.find((s) => s.site === p.site && s.drive === p.drive);
   if (then ? then.at.distanceTo(here.at) < 0.005 : p.site === here.site && p.drive === here.drive) return null;
   if (p.site > last.site || (p.site === last.site && p.drive > last.drive)) return "unmapped";

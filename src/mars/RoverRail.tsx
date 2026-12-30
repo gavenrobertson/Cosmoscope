@@ -66,9 +66,9 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
         </div>
       </dl>
       <p className="label-mono rover-reported">{stops ? <Placed stops={stops} sol={sol} units={units} /> : "\u00a0"}</p>
-      {rover.photos && <RoverPhotos />}
+      <RoverPhotos />
       <div className="rail-actions">
-        {rover.photos && <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button>}
+        <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button>
         <a href={other.path} className="rail-action go-rover" onClick={followLink}>{other.name} <span aria-hidden="true">→</span></a>
       </div>
     </aside>
