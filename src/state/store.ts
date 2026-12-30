@@ -7,6 +7,7 @@ import type { Units } from "../lib/format";
 import { loadPaths } from "../lib/spacecraft";
 
 export type View = "sky" | "mars";
+export type RoverId = "perseverance" | "curiosity";
 export type Sheet = null | "about" | "details" | "layers";
 
 /**
@@ -17,6 +18,8 @@ export interface Crossing { id: TargetId; phase: "framing" | "crossing" | "arriv
 
 export interface State {
   view: View;
+  /** Whose surface the Mars view shows (src/mars/rovers.ts). */
+  rover: RoverId;
   selected: TargetId;
   /** Bumped when the camera should travel: to the selected body, or back to the whole system (home). */
   flight: { id: number; instant: boolean; home: boolean };
@@ -45,6 +48,7 @@ if (motionOff && typeof document !== "undefined") document.documentElement.datas
 function isOn(key: string) { try { return localStorage.getItem(key) === "on"; } catch { return false; } }
 let state: State = {
   view: "sky",
+  rover: "perseverance",
   selected: "Mars",
   flight: { id: 0, instant: false, home: true },
   offsetMs: 0,

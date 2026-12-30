@@ -11,6 +11,7 @@ import { useFoldCue } from "../ui/useFoldCue";
 import { useSecondTick } from "../ui/useNow";
 import { stopOn, type Stop } from "./ground";
 import { RoverPhotos } from "./RoverPhotos";
+import { ROVERS, theRover, useRover } from "./rovers";
 import { useSol } from "./useSol";
 
 const FT = 0.3048, MI = 1609.344;
@@ -22,12 +23,12 @@ const climbParts = (m: number, u: Units) => [Math.round(u === "imperial" ? m / F
 function Placed({ stops, sol, units }: { stops: Stop[]; sol: number; units: Units }) {
   const here = stopOn(stops, sol), i = stops.indexOf(here);
   if (i === stops.length - 1 && sol > here.sol) {
-    const [, day, year] = /^(.*) (\d+)$/.exec(dayPlain(solDate(here.sol + 0.5)))!;
+    const [, day, year] = /^(.*) (\d+)$/.exec(dayPlain(solDate(here.sol + 0.5, theRover().clock)))!;
     return <>Last reported sol {here.sol} · {day}<span className="visually-hidden"> {year}</span></>;
   }
   if (!i) return <>At its landing site</>;
   if (sol > here.sol) return <>Parked since sol {here.sol}</>;
-  const m = here.drivenM - stops[i - 1].drivenM;
+  const m = here.droveM;
   return <>Drove {Math.round(units === "imperial" ? m / FT : m).toLocaleString("en-US")} {units === "imperial" ? "ft" : "m"} this sol</>;
 }
 
@@ -38,6 +39,7 @@ function onBlur(e: FocusEvent<HTMLElement>) { if (!e.currentTarget.contains(e.re
 export function RoverRail({ stops }: { stops: Stop[] | null }) {
   const selected = useStore((s) => s.selected), units = useStore((s) => s.units), covered = useRailCovered();
   const ref = useRef<HTMLElement>(null);
+  const rover = useRover(), other = ROVERS[rover.id === "curiosity" ? "perseverance" : "curiosity"];
   useSecondTick();
   useFoldCue(ref, stops);
   const sol = useSol(), here = stops && stopOn(stops, sol), light = lightTimeParts(readout("Mars", displayTime()).lightSec);
@@ -51,7 +53,7 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
     <aside ref={ref} className="rail" aria-labelledby="rover-name" inert={covered} onBlur={onBlur} data-obstacle data-backing>
       <a href={`/?body=${linkName(selected)}`} className="label-mono rail-kicker rail-home" onClick={followLink}><span aria-hidden="true">←</span> <span className="rail-home-name">Solar system</span></a>
       <UnitsSwitch />
-      <h2 className="body-name is-craft" id="rover-name">Perseverance</h2>
+      <h2 className="body-name is-craft" id="rover-name">{rover.name}</h2>
       <dl className="readouts">
         {row("Driven", here && drivenParts(here.drivenM, units))}
         {row("Climbed", here && climbParts(here.heightM - stops[0].heightM, units))}
@@ -64,8 +66,11 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
         </div>
       </dl>
       <p className="label-mono rover-reported">{stops ? <Placed stops={stops} sol={sol} units={units} /> : "\u00a0"}</p>
-      <RoverPhotos />
-      <div className="rail-actions"><button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button></div>
+      {rover.photos && <RoverPhotos />}
+      <div className="rail-actions">
+        {rover.photos && <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button>}
+        <a href={other.path} className="rail-action go-rover" onClick={followLink}>{other.name} <span aria-hidden="true">→</span></a>
+      </div>
     </aside>
   );
 }

@@ -10,10 +10,11 @@ import { motion, useMotion } from "../scene/motion";
 import { registry } from "../scene/registry";
 import { rover } from "./Follow";
 import { heightAt, hidden, onGround, type Ground } from "./ground";
+import { theRover } from "./rovers";
 import { goToSol } from "./time";
 
-/** Where the view opens: this far from the rover, west-south-west of it and a mile or so up, looking back along the route. */
-const OPEN = { dist: 4, tilt: 18, from: 246 };
+/** Where the view opens: this far from the rover and a mile or so up, looking back along the route (from its bearing in rovers.ts). */
+const OPEN = { dist: 4, tilt: 18 };
 /** Where the way in begins: as far off as the whole route takes, steeply down on it, this many degrees round from OPEN. */
 const OVER = { tilt: 68, round: -65 };
 /** How fast the way in goes once the visitor wants to be there. */
@@ -85,7 +86,7 @@ export function freeBand(width: number, height: number): Free {
   return { ...band, far: band === whole ? low : band.y1, blocks: [clock, buttons].filter((q) => q !== undefined), right, end };
 }
 
-const p = new THREE.Vector3(), aim = new THREE.Vector3();
+const p = new THREE.Vector3(), aim = new THREE.Vector3(), round = new THREE.Spherical();
 const show = (el: HTMLElement | null, on: boolean) => { if (el) el.style.visibility = on ? "visible" : "hidden"; };
 
 /** The sol the rover drove the stretch of route under a point on screen, within reach px, or null: the nearest one the ground doesn't hide. */
@@ -193,7 +194,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
   }
   /** Puts the camera this far from what it looks at, and this much of the way down from over the route (OVER) to beside the rover (OPEN). */
   function stand(e: number, dist: number) {
-    const tilt = THREE.MathUtils.lerp(OVER.tilt, OPEN.tilt, e), from = OPEN.from + OVER.round * (1 - e);
+    const tilt = THREE.MathUtils.lerp(OVER.tilt, OPEN.tilt, e), from = theRover().from + OVER.round * (1 - e);
     camera.position.setFromSphericalCoords(dist, THREE.MathUtils.degToRad(90 - tilt), THREE.MathUtils.degToRad(180 - from)).add(controls!.target);
     camera.lookAt(controls!.target);
   }
@@ -219,12 +220,16 @@ export function MarsRig({ ground }: { ground: Ground }) {
     p.copy(aim).sub(controls.target);
     controls.target.add(p);
     camera.position.add(p);
-    // Over the hills, not through them.
-    const { x, z } = camera.position;
-    if (Math.abs(x) < ground.halfX && Math.abs(z) < ground.halfZ) {
-      const low = heightAt(ground, x, z) + CLEAR;
-      if (camera.position.y < low) camera.position.y = low;
+    // The controls keep to that tilt from their next move on; a quick zoom out has already gone past it.
+    round.setFromVector3(p.subVectors(camera.position, controls.target));
+    if (round.phi > controls.maxPolarAngle) {
+      round.phi = controls.maxPolarAngle;
+      camera.position.setFromSpherical(round).add(controls.target);
     }
+    // Over the hills, not through them. Past the map's edge the edge's own height counts, or a turn there would look
+    // at Mount Sharp from inside.
+    const low = heightAt(ground, camera.position.x, camera.position.z) + CLEAR;
+    if (camera.position.y < low) camera.position.y = low;
     camera.lookAt(controls.target);
     // The rover a little under the middle of what the panels leave, with its route beyond it.
     const { x0, x1, y0 } = free.current, y1 = THREE.MathUtils.lerp(free.current.y1, free.current.far, out), W = size.width, H = size.height;

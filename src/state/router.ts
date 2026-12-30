@@ -1,14 +1,17 @@
-// Minimal path router: "/" is the live sky, "/mars" the Mars surface. Query: ?body=Mars, ?body=voyager-1.
+// Minimal path router: "/" is the live sky, "/mars" Perseverance's surface, "/mars/curiosity" Curiosity's. Query: ?body=Mars, ?body=voyager-1.
 import type { MouseEvent } from "react";
 import { idFromLink, linkName } from "../lib/astro";
 import { getState, selectBody, setState } from "./store";
-import type { View } from "./store";
+import type { State } from "./store";
 
-const viewFor = (path: string): View => (path.replace(/\/+$/, "") === "/mars" ? "mars" : "sky");
+function viewFor(path: string): Pick<State, "view" | "rover"> {
+  const at = path.replace(/\/+$/, "").toLowerCase();
+  return { view: at === "/mars" || at === "/mars/curiosity" ? "mars" : "sky", rover: at === "/mars/curiosity" ? "curiosity" : "perseverance" };
+}
 
 export function navigate(path: string) {
   history.pushState(null, "", path);
-  setState({ view: viewFor(path), sheet: null });
+  setState({ ...viewFor(path), sheet: null });
 }
 
 /**
@@ -24,7 +27,7 @@ export function followLink(e: MouseEvent<HTMLAnchorElement>) {
 /** Read the URL once at boot, then keep ?body= in sync with the body the camera is at; none for the whole system. */
 export function initRouter() {
   const params = new URLSearchParams(location.search);
-  setState({ view: viewFor(location.pathname) });
+  setState({ ...viewFor(location.pathname) });
   const body = params.get("body");
   if (body !== null) {
     // Links are typed by hand: ?body=saturn finds Saturn and the URL is rewritten to the canonical name;
@@ -34,7 +37,7 @@ export function initRouter() {
     const q = params.toString();
     history.replaceState(null, "", `${location.pathname}${q ? `?${q}` : ""}${location.hash}`);
   }
-  window.addEventListener("popstate", () => setState({ view: viewFor(location.pathname), sheet: null }));
+  window.addEventListener("popstate", () => setState({ ...viewFor(location.pathname), sheet: null }));
   // Compared with the URL itself: Back, and the Mars view's link, bring one that names a body the camera has left.
   const sync = () => {
     const s = getState(), p = new URLSearchParams(location.search), body = s.flight.home ? null : linkName(s.selected);

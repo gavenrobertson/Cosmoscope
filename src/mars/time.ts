@@ -8,14 +8,17 @@ import { easeInOut } from "../scene/flight";
 import { motion } from "../scene/motion";
 import { runClock, stopGlide } from "../state/glide";
 import { displayTime, getState, setOffset } from "../state/store";
+import { theRover } from "./rovers";
 
 export const SOL_MS = SOL_DAYS * DAY;
-/** Touchdown, 20:43:49 UTC on 18 Feb 2021: the clock goes no further back. */
-const LANDED = Date.UTC(2021, 1, 18, 20, 43, 49);
-const first = () => LANDED - Date.now();
+/** How far back the clock goes: to the landing. */
+const first = () => theRover().landed - Date.now();
+
+/** The rover's sol at a time, with the time of day as its fraction. */
+export const solOf = (t: Date) => solAt(t, theRover().clock);
 
 /** The sol on the clock, with the time of day as its fraction. */
-export const solShown = () => solAt(displayTime());
+export const solShown = () => solOf(displayTime());
 /** Whole sols on (or back) from an offset. Within half a sol of now, it's now; none leaves it where it is. */
 export function solsOn(ms: number, sols: number) {
   if (!Math.round(sols)) return ms;
@@ -53,7 +56,7 @@ export function goToOffset(ms: number) {
   }, () => { loose = null; });
 }
 /** To a sol, at the same time of day. */
-export const goToSol = (sol: number) => { const o = stopGlide() ?? getState().offsetMs; goToOffset(solsOn(o, sol - Math.floor(solAt(new Date(Date.now() + o))))); };
+export const goToSol = (sol: number) => { const o = stopGlide() ?? getState().offsetMs; goToOffset(solsOn(o, sol - Math.floor(solOf(new Date(Date.now() + o))))); };
 
 /** Back to the sky: whatever was moving the clock stops where it was going. */
 export function leaveMars() {
@@ -61,7 +64,7 @@ export function leaveMars() {
   loose = null;
   if (to !== null) setOffset(to);
 }
-/** Coming from the sky: its time carries over, but there's no rover before the landing, and nobody knows where it will be. */
+/** Coming from the sky, or from the other rover: the time carries over, but there's no rover before the landing, and nobody knows where it will be. */
 export function enterMars() {
   const o = stopGlide() ?? getState().offsetMs;
   loose = null;

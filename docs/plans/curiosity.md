@@ -1,12 +1,12 @@
 # Plan: Curiosity
 
-Status: waiting for approval, 2026-12-30. No code yet.
+Status: approved 2026-12-30. Step 1 is built; steps 2 and 3 aren't started.
 
 ## Goal
 The Mars view does for one rover what the sky does for the planets. This adds the other one that's driving: **Curiosity is where it is right now too**, partway up a mountain, 14 years in. Same page, same controls, a different place: a second reason to stay on Mars, and the longest rover trip there is to scrub through.
 
 ## What the visitor gets
-1. **Gale crater's ground in 3D**: the flat floor where it landed, the dark dunes it had to get round, and the canyons and slopes of Mount Sharp it's climbing. The view covers 12 × 15 miles, with 1.8 miles of height in it (Jezero has far less), at true scale.
+1. **Gale crater's ground in 3D**: the flat floor where it landed, the dark dunes it had to get round, and the canyons and slopes of Mount Sharp it's climbing. The view covers 12 × 15 miles, with 1.8 miles of height in it (Jezero has 0.6), at true scale.
 2. **The whole route**: 23.97 miles and 3,501 ft up since August 2012, on 1,393 sols it drove. Tapping it goes to that day.
 3. **Its own clock and ruler**: Curiosity's sol (5119 today) and time of day. It's four hours ahead of Perseverance, so one is often in daylight when the other isn't.
 4. **Its photos**, in the rail and in Details, as for Perseverance.
@@ -39,7 +39,7 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 
 ## Approach
 - **One view, two rovers.** A small table holds what differs: name, address, landing time, clock longitude, files, feed, camera names, links and About text. Everything in `src/mars/` takes the rover from it. Perseverance must look and work exactly as now.
-- **Ground:** `scripts/build-mars.py` gets Gale: heights every 20 m (40 on phones), averaged from the 1 m map; picture at 6 m (11 on phones), light divided out as before. About 1 MB of heights and picture on a phone, 2 MB on a computer, loaded only when you go there.
+- **Ground:** `scripts/build-mars.py` gets Gale: heights every 20 m (40 on phones), averaged from the 1 m map; picture at 6 m (11 on phones), light divided out as before. About 1.1 MB of heights and picture on a phone and 3 MB on a computer (Jezero's is 1.5: Gale's picture is sharper), loaded only when you go there.
 - **Server:** `/api/mars/curiosity/route` and `/api/mars/curiosity/sol/<n>`. Perseverance's addresses stay. Both rovers' last good routes ship with the site.
 - **Ruler:** 5,119 sols fit the present one, which shows about 220 at a time.
 - **Look:** DESIGN.md's own tokens, type and motion. No new color; the dark dunes come from the picture.
@@ -59,7 +59,8 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 - **Photo choice is the largest unknown.** Checking color photos means reading files up to eight times bigger than Perseverance's, on a free server plan with little computing time. If that's too much, we judge them by size and by the very small copies.
 - **The steep ground** may show the route passing behind ridges more than at Jezero, and the start of the way down has to clear Mount Sharp.
 - **The photo service isn't documented**, like the rover-map files. If it's down, the page says so with Try again, as now.
-- **The terms of use** of the USGS Gale maps still have to be read and credited before they ship; Jezero's are free of restrictions (CC0).
+- **The terms of use** of the USGS Gale maps: read. No limits, credit asked for; it's in About.
+- **A false cliff** of about 10 m, where USGS joined a fine height map to a coarser one, crosses the slope 1.8 miles south-east of the route. It's eased over 200 m.
 - **Left out:** flying between the rovers, the orbiters, a 3D rover, finer ground near the rover.
 
 ## Done when

@@ -15,7 +15,7 @@ declare global { interface Window { started?: boolean } }
 window.started = true;
 
 // The loading screen first; the app (three.js is most of it) arrives behind it, as the first file it counts.
-if (!/^\/mars\/*$/.test(location.pathname)) beginLoading();
+if (!/^\/mars(\/curiosity)?\/*$/i.test(location.pathname)) beginLoading();
 
 /** Reads the app's file once so its bytes count as they come; import() then takes it from the browser's cache. */
 async function countApp() {

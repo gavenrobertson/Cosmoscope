@@ -2,11 +2,12 @@
 //   /api/mars/route      Perseverance's route, from NASA's rover-map files (route.ts)
 //   /api/mars/sol/<n>    its photos of a sol, picked from NASA's raw-image feed (photos.ts)
 //   /api/mars/sol/now    its newest ones
+//   /api/mars/curiosity/route    Curiosity's route
 // The spacecraft need no route: scripts/build-spacecraft.mjs writes their paths to a file before each publish.
 // The planets' photos need no route: src/data/photos.ts lists them, and the browser loads them from NASA.
 // The NASA API key will live in a Worker secret, never in the client.
 import { keep, newestPhotos, solPhotos, type SolPhotos } from "./photos";
-import { route } from "./route";
+import { route, SITES } from "./route";
 
 /** From NASA, kept by Cloudflare for a while, so many visitors make one request. */
 async function get(url: string, seconds: number) {
@@ -23,6 +24,7 @@ const json = (body: unknown, seconds: number) => Response.json(body, { headers: 
 
 async function mars(path: string): Promise<Response | null> {
   if (path === "route") return json(await route((url) => get(url, 1800), new Date()), 1800);
+  if (path === "curiosity/route") return json(await route((url) => get(url, 1800), new Date(), SITES.curiosity), 1800);
   const answer = (found: SolPhotos, seconds: number) => json(found, found.whole ? seconds : 60);
   if (path === "sol/now") return answer(await newestPhotos(get), 600);
   const sol = /^sol\/(\d{1,5})$/.exec(path)?.[1];

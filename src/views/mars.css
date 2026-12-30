@@ -25,7 +25,9 @@
 @media (min-width: 768px) and (max-height: 599px) {
   .mars .rail > .rail-home { grid-column: 1; grid-row: 1; order: 0; }
   .mars .rail > .body-name { grid-row: 2; font-size: 20px; line-height: 24px; }
-  .mars .rail > .rail-actions { grid-column: 2; grid-row: 2; align-self: baseline; justify-self: end; } /* Details ends the name's line, over the fold */
+  .mars .rail-actions { display: contents; }
+  .mars .rail .details-btn { grid-column: 2; grid-row: 2; align-self: baseline; justify-self: end; } /* ends the name's line, over the fold */
+  .mars .rail .go-rover { grid-column: 1 / -1; justify-self: start; }
   .mars .rail .details-btn { margin-block: calc(-1 * var(--space-2)); } /* its target is taller than the line */
   .mars .rail[data-backing] { max-height: calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-4) - var(--space-5)); row-gap: var(--space-1); padding-block: var(--space-1) var(--space-2); }
 }

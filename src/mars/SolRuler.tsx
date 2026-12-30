@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { dayPlain } from "../lib/format";
-import { solAt } from "../lib/mars";
 import { stopGlide } from "../state/glide";
 import { displayTime, getState, setOffset, useStore } from "../state/store";
 import { bindRuler, perTick, type Brush } from "../ui/ruler";
 import { stopOn, type Stop } from "./ground";
 import { agoText } from "./RoverClock";
-import { goToOffset, rulerMs, settle, slide, SOL_MS, solsOn } from "./time";
+import { goToOffset, rulerMs, settle, slide, SOL_MS, solOf, solsOn } from "./time";
 import { useSol } from "./useSol";
 
 /** A label every so many sols. */
@@ -22,7 +21,7 @@ export function SolRuler({ stops }: { stops: Stop[] | null }) {
   const drove = useRef(new Set<number>()), redraw = useRef(() => {});
   useEffect(() => {
     const paint = ({ ctx, w, h, ink, soft, faint, accent, label }: Brush) => {
-      const ppd = perTick(), now = solAt(new Date()), today = Math.floor(now), center = solAt(new Date(Date.now() + rulerMs())), half = w / 2 / ppd + 1;
+      const ppd = perTick(), now = solOf(new Date()), today = Math.floor(now), center = solOf(new Date(Date.now() + rulerMs())), half = w / 2 / ppd + 1;
       for (let d = Math.max(0, Math.floor(center - half)); d <= Math.min(today, center + half); d++) {
         const x = Math.round(w / 2 + (d - center) * ppd), named = d % LABELS === 0;
         // Today's tick is this moment; at now the amber needle is that mark (as in the sky's ruler).
@@ -41,7 +40,7 @@ export function SolRuler({ stops }: { stops: Stop[] | null }) {
       release: (px) => {
         settle();
         if (px === null) return;
-        const at = solAt(new Date(Date.now() + from)), tick = Math.round(at + px / perTick());
+        const at = solOf(new Date(Date.now() + from)), tick = Math.round(at + px / perTick());
         goToOffset(Math.abs(px) < 3 ? from : solsOn(from, tick - Math.floor(at)));
       },
     });
@@ -70,7 +69,7 @@ export function SolRuler({ stops }: { stops: Stop[] | null }) {
         aria-label="Sol shown"
         aria-describedby="ruler-keys"
         aria-valuemin={0}
-        aria-valuemax={Math.floor(solAt(new Date()))}
+        aria-valuemax={Math.floor(solOf(new Date()))}
         aria-valuenow={sol}
         aria-valuetext={`Sol ${sol}, ${isNow ? "now" : `${agoText(offset)}, ${dayPlain(displayTime())}`}${drive ? ", drove" : ""}`}
         onKeyDown={onKey}

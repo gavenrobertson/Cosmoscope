@@ -31,7 +31,7 @@
         const night = show("night");
         window.dawning = [night, night.then(() => show("day"))]; // the night picture has the connection to itself
       };
-      if (/^\/mars\/*$/.test(location.pathname)) root.dataset.noLoader = "";
+      if (/^\/mars(\/curiosity)?\/*$/i.test(location.pathname)) root.dataset.noLoader = "";
       else window.dawn();
       // The first script itself didn't arrive, and nothing else can say so. Once it runs, it answers for the rest (src/main.tsx).
       addEventListener("error", (e) => {

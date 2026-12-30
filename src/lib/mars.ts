@@ -1,10 +1,11 @@
-// Time and the Sun at Perseverance (docs/plans/mars-surface.md). Computed here; no network.
+// Time and the Sun at the rovers (docs/plans/mars-surface.md, curiosity.md). Computed here; no network.
 import * as A from "astronomy-engine";
 
-/** The mission's own clock runs on mean solar time at this longitude, wherever the rover has got to. */
-const CLOCK_LON = 77.43;
-/** Whole Mars days from the start of Mars Sol Date to the landing, sol 0 (18 Feb 2021). */
-const LANDING = 52304;
+/**
+ * lon: a mission's own clock runs on mean solar time at this longitude, wherever its rover has got to.
+ * landing: whole Mars days from the start of Mars Sol Date to its landing, sol 0.
+ */
+export interface MarsClock { lon: number; landing: number }
 /** A Mars day, in Earth days. */
 export const SOL_DAYS = 1.0274912517;
 /** Days from UTC to Terrestrial Time: 37 leap seconds and 32.184 s. */
@@ -12,11 +13,11 @@ const TT = 69.184 / 86400;
 
 /**
  * The mission's sol, with the time of day as its fraction: 2082.5 is noon on sol 2082. Mars Sol Date from Allison and
- * McEwen (2000), as NASA's Mars24 has it; within 3 seconds of the times NASA stamps on the rover's photos.
+ * McEwen (2000), as NASA's Mars24 has it; within 3 seconds of the times NASA stamps on the rovers' photos.
  */
-export const solAt = (t: Date) => (t.getTime() / 86400000 + 2440587.5 + TT - 2451549.5) / SOL_DAYS + 44796 - 0.0009626 + CLOCK_LON / 360 - LANDING;
+export const solAt = (t: Date, { lon, landing }: MarsClock) => (t.getTime() / 86400000 + 2440587.5 + TT - 2451549.5) / SOL_DAYS + 44796 - 0.0009626 + lon / 360 - landing;
 /** When a sol, or part of one, is on Earth. */
-export const solDate = (sol: number) => new Date(((sol + LANDING - CLOCK_LON / 360 + 0.0009626 - 44796) * SOL_DAYS + 2451549.5 - TT - 2440587.5) * 86400000);
+export const solDate = (sol: number, { lon, landing }: MarsClock) => new Date(((sol + landing - lon / 360 + 0.0009626 - 44796) * SOL_DAYS + 2451549.5 - TT - 2440587.5) * 86400000);
 
 /** Towards the Sun from a place on Mars, as [east, up, south] of length 1. Degrees; the ground's true time, not the mission's mean one. */
 export function sunFrom(lat: number, lon: number, t: Date): [number, number, number] {

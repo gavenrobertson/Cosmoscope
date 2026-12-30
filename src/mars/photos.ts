@@ -5,6 +5,7 @@ import { useStore } from "../state/store";
 import type { Stop } from "./ground";
 import { stopOn } from "./ground";
 import { isMoving } from "./time";
+import { theRover, useRover } from "./rovers";
 import { useSol } from "./useSol";
 
 export type { RoverPhoto, SolPhotos };
@@ -14,7 +15,8 @@ export interface PhotoState { /** "now", or the sol. */ of: number | "now"; foun
 const SETTLE = 300;
 /** How long photos stand before they're asked for again. NASA gets new ones through the day. */
 const FRESH = 600000, PART = 60000; // PART: when some of it didn't come
-const had = new Map<number | "now", { found: SolPhotos; since: number }>();
+const had = new Map<string, { found: SolPhotos; since: number }>();
+const key = (of: number | "now") => `${theRover().api}sol/${of}`;
 let state: PhotoState = { of: "now", found: null, failed: false };
 const listeners = new Set<() => void>();
 const show = (s: PhotoState) => { state = s; listeners.forEach((l) => l()); };
@@ -25,12 +27,12 @@ export const usePhotos = () => useSyncExternalStore(subscribe, () => state);
 let asking: AbortController | null = null;
 async function ask(of: number | "now") {
   asking?.abort();
-  const mine = asking = new AbortController();
+  const mine = asking = new AbortController(), url = key(of);
   try {
-    const r = await fetch(`/api/mars/sol/${of}`, { signal: AbortSignal.any([mine.signal, AbortSignal.timeout(30000)]) });
+    const r = await fetch(url, { signal: AbortSignal.any([mine.signal, AbortSignal.timeout(30000)]) });
     if (!r.ok) throw new Error(`Photos of ${of}: ${r.status}`);
     const found = await r.json() as SolPhotos;
-    had.set(of, { found, since: Date.now() });
+    had.set(url, { found, since: Date.now() });
     // Asked again, the answer is mostly the same: nothing to change then.
     if (state.of === of && JSON.stringify(found) !== JSON.stringify(state.found)) show({ of, found, failed: false });
   } catch (e) {
@@ -44,16 +46,18 @@ export function retryPhotos() { show({ of: state.of, found: null, failed: false 
 
 /** Keeps the photos with the clock. Once, in the Mars view. */
 export function usePhotoLoader() {
+  const { photos } = useRover();
   const sol = useSol(), now = useStore((s) => s.offsetMs === 0), of = now ? "now" : sol;
   useEffect(() => {
-    const old = had.get(of), stale = () => { const h = had.get(of); return !h || Date.now() - h.since > (h.found.whole ? FRESH : PART); };
+    if (!photos) return;
+    const old = had.get(key(of)), stale = () => { const h = had.get(key(of)); return !h || Date.now() - h.since > (h.found.whole ? FRESH : PART); };
     show({ of, found: old?.found ?? null, failed: false });
     let wait = 0;
     const soon = () => { wait = window.setTimeout(() => { if (isMoving()) soon(); else void ask(of); }, SETTLE); };
     if (stale()) soon();
     const again = window.setInterval(() => { if (!document.hidden && stale()) void ask(of); }, 60000);
     return () => { clearTimeout(wait); clearInterval(again); asking?.abort(); };
-  }, [of]);
+  }, [of, photos]);
 }
 
 /** Where a photo was taken, if not where the rover is shown that sol: before or on that sol's drive, or since the last place NASA reported. */
