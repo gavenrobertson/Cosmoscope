@@ -4,27 +4,40 @@ import { count, dayPlain, lightTimeParts, type Units } from "../lib/format";
 import { solDate } from "../lib/mars";
 import { linkName } from "../lib/astro";
 import { followLink } from "../state/router";
-import { useStore } from "../state/store";
+import { displayTime, useStore } from "../state/store";
 import { useRailCovered } from "../ui/Sheet";
 import { UnitsSwitch } from "../ui/UnitsSwitch";
 import { useFoldCue } from "../ui/useFoldCue";
 import { useSecondTick } from "../ui/useNow";
-import type { Stop } from "./ground";
+import { stopOn, type Stop } from "./ground";
+import { useSol } from "./useSol";
 
 const FT = 0.3048, MI = 1609.344;
 /** Metres driven, and metres climbed: ["28.14", "mi", "miles"], ["2,072", "ft", "feet"]. */
 const drivenParts = (m: number, u: Units) => (u === "imperial" ? [(m / MI).toFixed(2), "mi", "miles"] : [(m / 1000).toFixed(2), "km", "kilometres"]);
 const climbParts = (m: number, u: Units) => [Math.round(u === "imperial" ? m / FT : m).toLocaleString("en-US"), u === "imperial" ? "ft" : "m", u === "imperial" ? "feet higher than the landing site" : "metres higher than the landing site"];
 
-/** The rover's rail: how far it has driven and climbed, how far off it is in light time, and when NASA last said where it was. */
+/** Under the readouts: that the position is the last one reported, or what the rover did that sol. */
+function Placed({ stops, sol, units }: { stops: Stop[]; sol: number; units: Units }) {
+  const here = stopOn(stops, sol), i = stops.indexOf(here);
+  if (i === stops.length - 1 && sol > here.sol) {
+    const [, day, year] = /^(.*) (\d+)$/.exec(dayPlain(solDate(here.sol + 0.5)))!;
+    return <>Last reported sol {here.sol} · {day}<span className="visually-hidden"> {year}</span></>;
+  }
+  if (!i) return <>At its landing site</>;
+  if (sol > here.sol) return <>Parked since sol {here.sol}</>;
+  const m = here.drivenM - stops[i - 1].drivenM;
+  return <>Drove {Math.round(units === "imperial" ? m / FT : m).toLocaleString("en-US")} {units === "imperial" ? "ft" : "m"} this sol</>;
+}
+
+/** The rover's rail on the sol shown: how far it had driven and climbed, how far off it was in light time, and how its place is known. */
 export function RoverRail({ stops }: { stops: Stop[] | null }) {
   const selected = useStore((s) => s.selected), units = useStore((s) => s.units), covered = useRailCovered();
   const ref = useRef<HTMLElement>(null);
   useSecondTick();
   useFoldCue(ref, stops);
-  const last = stops?.[stops.length - 1], light = lightTimeParts(readout("Mars", new Date()).lightSec);
-  const [, day, year] = last ? /^(.*) (\d+)$/.exec(dayPlain(solDate(last.sol + 0.5)))! : [];
-  const row = (label: string, parts: string[] | undefined) => (
+  const sol = useSol(), here = stops && stopOn(stops, sol), light = lightTimeParts(readout("Mars", displayTime()).lightSec);
+  const row = (label: string, parts: string[] | null) => (
     <div>
       <dt className="label-mono">{label}</dt>
       <dd>{parts ? <><span className="readout-val">{parts[0]}</span> <span className="readout-unit" aria-hidden="true">{parts[1]}</span><span className="visually-hidden">{parts[2]}</span></> : <span className="readout-val" aria-hidden="true">–</span>}</dd>
@@ -36,8 +49,8 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
       <UnitsSwitch />
       <h2 className="body-name is-craft" id="rover-name">Perseverance</h2>
       <dl className="readouts">
-        {row("Driven", last && drivenParts(last.drivenM, units))}
-        {row("Climbed", last && climbParts(last.heightM - stops![0].heightM, units))}
+        {row("Driven", here && drivenParts(here.drivenM, units))}
+        {row("Climbed", here && climbParts(here.heightM - stops[0].heightM, units))}
         <div>
           <dt className="label-mono">Light time</dt>
           <dd>
@@ -46,7 +59,7 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
           </dd>
         </div>
       </dl>
-      <p className="label-mono rover-reported">{last ? <>Last reported sol {last.sol} · {day}<span className="visually-hidden"> {year}</span></> : "\u00a0"}</p>
+      <p className="label-mono rover-reported">{stops ? <Placed stops={stops} sol={sol} units={units} /> : "\u00a0"}</p>
     </aside>
   );
 }

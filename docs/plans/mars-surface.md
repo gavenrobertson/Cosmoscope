@@ -1,6 +1,6 @@
 # Plan: Mars surface
 
-Status: approved 2026-12-29. Step 1 (ground, rover and route) built; steps 2 to 4 to come.
+Status: approved 2026-12-29. Steps 1 (ground, rover and route) and 2 (clock and sol ruler) built; 3 and 4 to come.
 
 ## Goal
 Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` ends in empty boxes. The page should do for one rover what the sky does for the planets: **Perseverance is where it is right now.** Land beside it, see the ground it's on, the whole way it came, what time it is there, and the photos it just sent.
@@ -8,7 +8,7 @@ Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` 
 ## What the visitor gets
 1. **The real ground in 3D.** Jezero's floor, the river delta and the rim, with Perseverance's whole route drawn on it: 28 miles from the landing to where it stands. Turn, tilt and zoom with the sky's own controls and View buttons. Tapping the route goes to that day.
 2. **The time there.** The big clock shows the time of day at the rover, amber at now, with the sol (its Mars day number) above and the visitor's own time and UTC small below.
-3. **The Now Ruler in sols.** One tick a sol, from the landing (sol 0) to today, taller ticks on sols it drove. Drag it and the rover goes back along its route. `NOW` returns.
+3. **The Now Ruler in sols.** One tick a sol, from the landing (sol 0) to today, taller ticks on sols it drove. Drag it and the rover goes back along its route, at the same time of day. `NOW` returns.
 4. **The photos.** The rail shows three from the sol on the clock; Details shows them all, each with its camera, sol, local time and credit, and a link to NASA's full-size original. Each belongs to a stop, so its place shows on the route.
 
 The rail, top to bottom, as in the sky: `← SOLAR SYSTEM` ending in `MI · KM`; `PERSEVERANCE`; three readouts (`DRIVEN`, `CLIMBED` since landing, `LIGHT TIME` to Earth); the photos; `DETAILS`.

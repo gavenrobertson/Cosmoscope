@@ -6,7 +6,9 @@ import { tokenNumber } from "../lib/oklch";
 import { subscribe } from "../state/store";
 import { useMotion } from "../scene/motion";
 import { registry } from "../scene/registry";
+import { rover } from "./Follow";
 import { heightAt, hidden, onGround, type Ground } from "./ground";
+import { goToSol } from "./time";
 
 /** Where the view opens: this far from the rover, west-south-west of it and a mile or so up, looking back along the route. */
 const OPEN = { dist: 4, tilt: 18, from: 246 };
@@ -24,10 +26,11 @@ const SQUARE = 8, BRACKET = 28;
 export const marks: { rover: HTMLElement | null; bracket: HTMLElement | null; name: HTMLElement | null; landing: HTMLElement | null; site: HTMLElement | null } =
   { rover: null, bracket: null, name: null, landing: null, site: null };
 
-// The labels' sizes, whole and without their value: measured once, and again when the page's layout or fonts change.
+// The labels' sizes, whole and without their value: measured once (the type is monospaced, so any digit will do), and
+// again when the page's layout or fonts change.
 const sizes = new Map<string, [w: number, short: number, h: number]>();
 function sizeOf(label: HTMLElement) {
-  const text = label.textContent ?? "";
+  const text = (label.textContent ?? "").replace(/\d/g, "0");
   let s = sizes.get(text);
   if (!s) {
     const short = label.classList.contains("is-short");
@@ -41,42 +44,64 @@ function sizeOf(label: HTMLElement) {
   return s;
 }
 
-/** by: the View buttons' box, which labels keep off. */
-interface Free { x1: number; y0: number; y1: number; by: { x: number; y: number } }
+interface Box { x0: number; x1: number; y0: number; y1: number }
+/** The band the rover is framed in. right and end: the rail and the ruler; blocks: the clock and the View buttons. Labels keep off all of them. */
+interface Free extends Box { blocks: Box[]; right: number; end: number }
 /** What the panels leave open, in canvas pixels; the focus ring outlines it (scene.css). */
 function freeBand(width: number, height: number): Free {
-  const phone = width < 768, pad = tokenNumber("--space-3"), host = registry.canvasHost;
-  const top = host?.getBoundingClientRect().top ?? 0, rail = document.querySelector(".rail")?.getBoundingClientRect(), head = document.querySelector(".masthead")?.getBoundingClientRect();
-  const buttons = document.querySelector(".view-controls")?.getBoundingClientRect();
-  const by = buttons ? { x: buttons.left - pad, y: buttons.top - pad - top } : { x: width, y: height };
-  const b = { by, x1: !phone && rail ? rail.left - pad : width, y0: (phone ? (rail?.bottom ?? 0) + pad : head?.bottom ?? 0) - top, y1: height };
+  const phone = width < 768, pad = tokenNumber("--space-3"), host = registry.canvasHost, page = host?.getBoundingClientRect();
+  const box = (sel: string, by = 0) => {
+    const q = document.querySelector(sel)?.getBoundingClientRect(), left = page?.left ?? 0, top = page?.top ?? 0;
+    return q && { x0: q.left - left - by, x1: q.right - left + by, y0: q.top - top - by, y1: q.bottom - top + by };
+  };
+  const rail = box(".rail"), head = box(".masthead"), clock = box(".clock", 2 * pad), buttons = box(".view-controls", pad), ruler = box(".ruler-wrap");
+  const top = phone ? (rail?.y1 ?? 0) + pad : head?.y1 ?? 0, end = ruler?.y0 ?? height, x1 = !phone && rail ? rail.x0 - pad : width;
+  // Over the clock (and the View buttons, on phones), or beside it, down to the ruler: whichever leaves the rover the
+  // more room across and down.
+  const low = Math.min(end, clock?.y0 ?? end, phone ? buttons?.y0 ?? end : end);
+  const over = { x0: 0, x1, y0: top, y1: low }, beside = { x0: clock?.x1 ?? 0, x1: phone ? buttons?.x0 ?? x1 : x1, y0: top, y1: end };
+  const whole = { ...over, y1: end }; // where the rover, in the middle, is well clear of the clock
+  const room = (q: Box) => Math.min(q.x1 - q.x0, 1.5 * (q.y1 - q.y0));
   const live = host?.closest<HTMLElement>(".live");
   if (live) {
-    live.style.setProperty("--free-top", `${Math.round(b.y0)}px`);
-    live.style.setProperty("--free-bottom", "0px");
-    live.style.setProperty("--free-right", `${Math.round(width - b.x1)}px`);
-    live.toggleAttribute("data-band-short", b.y1 - b.y0 < 120);
-    live.toggleAttribute("data-band-low", b.y1 - b.y0 < 180);
+    live.style.setProperty("--free-top", `${Math.round(top)}px`);
+    live.style.setProperty("--free-bottom", `${Math.round(height - low)}px`);
+    live.style.setProperty("--free-right", `${Math.round(width - x1)}px`);
+    live.toggleAttribute("data-band-short", low - top < 120);
+    live.toggleAttribute("data-band-low", (phone ? low : end) - top < 180);
   }
-  return b;
+  return { ...(!phone && x1 / 2 > (clock?.x1 ?? 0) + tokenNumber("--space-6") ? whole : room(beside) > room(over) ? beside : over), blocks: [clock, buttons].filter((q) => q !== undefined), right: x1, end };
 }
 
 const p = new THREE.Vector3(), aim = new THREE.Vector3();
 const show = (el: HTMLElement | null, on: boolean) => { if (el) el.style.visibility = on ? "visible" : "hidden"; };
 
+/** The sol the rover drove the stretch of route under a point on screen, within reach px, or null: the nearest one the ground doesn't hide. */
+function pick(ground: Ground, camera: THREE.Camera, x: number, y: number, W: number, H: number, reach: number) {
+  const { at, sol } = ground.track, near: [d: number, i: number][] = [];
+  for (let i = 0; i < sol.length; i++) {
+    p.fromArray(at, 3 * i).project(camera);
+    const d = Math.hypot((p.x * 0.5 + 0.5) * W - x, (-p.y * 0.5 + 0.5) * H - y);
+    if (p.z < 1 && d < reach) near.push([d, i]);
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  for (const [, i] of near.slice(0, 40)) if (!hidden(ground, camera.position, aim.fromArray(at, 3 * i))) return sol[i];
+  return null;
+}
+
 /** Looks at the rover from close by, and at the whole route from far off; keeps over the ground; places the labels. */
 export function MarsRig({ ground }: { ground: Ground }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
-  const size = useThree((s) => s.size), invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl), size = useThree((s) => s.size), invalidate = useThree((s) => s.invalidate);
   const still = useMotion() !== "on";
-  const { rover, middle, reach } = useMemo(() => {
+  const { middle, reach } = useMemo(() => {
     const box = new THREE.Box3();
     for (const s of ground.stops) box.expandByPoint(s.at);
     const c = box.getCenter(new THREE.Vector3());
-    return { rover: ground.stops[ground.stops.length - 1].at, middle: onGround(ground, c.x, c.z), reach: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 };
+    return { middle: onGround(ground, c.x, c.z), reach: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2 };
   }, [ground]);
-  const free = useRef<Free>({ x1: 0, y0: 0, y1: 0, by: { x: 0, y: 0 } });
+  const free = useRef<Free>({ x0: 0, x1: 0, y0: 0, y1: 0, blocks: [], right: 0, end: 0 });
   const opened = useRef(false);
 
   useEffect(() => {
@@ -84,6 +109,26 @@ export function MarsRig({ ground }: { ground: Ground }) {
     registry.camera = camera;
     return () => { registry.controls = null; registry.camera = null; };
   }, [camera, controls]);
+  // A tap on the route goes to the sol the rover drove there.
+  useEffect(() => {
+    const el = gl.domElement;
+    let from: { x: number; y: number } | null = null, frame = 0;
+    const near = (e: PointerEvent) => { const q = el.getBoundingClientRect(); return pick(ground, camera, e.clientX - q.left, e.clientY - q.top, q.width, q.height, e.pointerType === "mouse" ? 10 : 20); };
+    const down = (e: PointerEvent) => { from = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
+    const up = (e: PointerEvent) => {
+      if (!from || !e.isPrimary || Math.hypot(e.clientX - from.x, e.clientY - from.y) >= 6) return;
+      const sol = near(e);
+      if (sol !== null) goToSol(sol);
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.buttons || frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; el.style.cursor = near(e) === null ? "" : "pointer"; });
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointermove", over);
+    return () => { cancelAnimationFrame(frame); el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointermove", over); };
+  }, [gl, camera, ground]);
   useEffect(() => { if (controls) controls.enableDamping = !still; }, [controls, still]);
   useEffect(() => subscribe(() => invalidate()), [invalidate]);
 
@@ -93,30 +138,30 @@ export function MarsRig({ ground }: { ground: Ground }) {
     const fit = () => {
       sizes.clear();
       const b = (free.current = freeBand(size.width, size.height));
-      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(b.x1, b.y1 - b.y0) / size.height);
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.min(b.x1 - b.x0, b.y1 - b.y0) / size.height);
       controls.maxDistance = THREE.MathUtils.clamp(reach / Math.max(half, 0.01), 18, 50);
       invalidate();
     };
     fit();
     if (!opened.current) {
       opened.current = true;
-      controls.target.copy(rover);
-      camera.position.setFromSphericalCoords(OPEN.dist, THREE.MathUtils.degToRad(90 - OPEN.tilt), THREE.MathUtils.degToRad(180 - OPEN.from)).add(rover);
-      camera.lookAt(rover);
+      controls.target.copy(rover.at);
+      camera.position.setFromSphericalCoords(OPEN.dist, THREE.MathUtils.degToRad(90 - OPEN.tilt), THREE.MathUtils.degToRad(180 - OPEN.from)).add(rover.at);
+      camera.lookAt(rover.at);
       controls.update();
     }
-    const ro = new ResizeObserver(fit), rail = document.querySelector(".rail");
-    if (rail) ro.observe(rail);
+    const ro = new ResizeObserver(fit);
+    for (const el of document.querySelectorAll(".rail, .clock")) ro.observe(el);
     let gone = false;
     document.fonts?.ready.then(() => { if (!gone) fit(); });
     return () => { gone = true; ro.disconnect(); };
-  }, [camera, controls, ground, rover, reach, size.width, size.height, invalidate]);
+  }, [camera, controls, ground, reach, size.width, size.height, invalidate]);
 
   useFrame(() => {
     if (!controls) return;
     const dist = camera.position.distanceTo(controls.target), out = THREE.MathUtils.smoothstep(dist, OPEN.dist * 1.5, controls.maxDistance * 0.9);
     // Further off, the middle of the route takes the rover's place; the camera moves along with it.
-    aim.lerpVectors(rover, middle, out);
+    aim.lerpVectors(rover.at, middle, out);
     controls.maxPolarAngle = THREE.MathUtils.degToRad(90 - THREE.MathUtils.lerp(LEAST.near, LEAST.far, out));
     p.copy(aim).sub(controls.target);
     controls.target.add(p);
@@ -129,35 +174,39 @@ export function MarsRig({ ground }: { ground: Ground }) {
     }
     camera.lookAt(controls.target);
     // The rover a little under the middle of what the panels leave, with its route beyond it.
-    const { x1, y0, y1 } = free.current, W = size.width, H = size.height;
-    const sx = Math.round(W / 2 - x1 / 2), sy = Math.round(H / 2 - (y0 + (y1 - y0) * THREE.MathUtils.lerp(0.6, 0.5, out)));
+    const { x0, x1, y0, y1 } = free.current, W = size.width, H = size.height;
+    const sx = Math.round(W / 2 - (x0 + x1) / 2), sy = Math.round(H / 2 - (y0 + (y1 - y0) * THREE.MathUtils.lerp(0.6, 0.5, out)));
     if (!camera.view || camera.view.offsetX !== sx || camera.view.offsetY !== sy || camera.view.fullWidth !== W || camera.view.fullHeight !== H) camera.setViewOffset(W, H, sx, sy, W, H);
     camera.updateMatrixWorld();
     place(W, H);
   });
 
   function place(W: number, H: number) {
-    const b = free.current;
-    /** Puts a mark and its label at a place; the label goes up and right of it, or left where the panel is in the way. */
+    // Labels and marks may use all the panels leave, not just the band the rover is framed in.
+    const { blocks, y0, right, end } = free.current;
+    /** Puts a mark and its label at a place; the label goes up and right of it, or left where a panel is in the way, without its value where neither fits (phones). */
     const put = (at: THREE.Vector3, mark: HTMLElement | null, half: number, label: HTMLElement | null, always: boolean) => {
       p.copy(at).project(camera);
       const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
-      const on = p.z < 1 && x > 4 && x < b.x1 - 4 && y > b.y0 + 4 && y < b.y1 - 4 && (always || !hidden(ground, camera.position, at));
+      const on = p.z < 1 && x > 4 && x < right - 4 && y > y0 + 4 && y < end - 4 && (always || !hidden(ground, camera.position, at));
       show(mark, on);
       if (mark && on) mark.style.transform = `translate(${x - half}px, ${y - half}px)`;
-      const [whole, part, h] = label ? sizeOf(label) : [0, 0, 0], ly = y - 18 - h;
-      const end = Math.min(b.x1, ly + h > b.by.y ? b.by.x : Infinity) - 8;
-      // Without its value where neither side has room for it (phones).
-      const short = x + 18 + whole > end && x - 18 - whole < 8, w = short ? part : whole;
-      label?.classList.toggle("is-short", short);
-      const left = x + 18 + w > end, lx = left ? x - 18 - w : x + 18;
-      const fits = on && lx > 8 && ly > b.y0 + 8;
-      show(label, fits);
-      if (label && fits) { label.classList.toggle("is-left", left); label.style.transform = `translate(${Math.round(lx)}px, ${Math.round(ly)}px)`; }
-      return fits ? { x0: lx - 8, x1: lx + w + 8, y0: ly - 4, y1: ly + h + 4 } : null;
+      if (!label) return null;
+      const [whole, part, h] = sizeOf(label), ly = y - 18 - h;
+      const fits = (short: boolean, left: boolean) => {
+        const w = short ? part : whole, x0 = left ? x - 18 - w : x + 18;
+        return x0 >= 8 && x0 + w <= right - 8 && ly >= y0 + 8 && !blocks.some((b) => x0 < b.x1 && x0 + w > b.x0 && ly < b.y1 && ly + h > b.y0) ? { short, left, x0, w } : null;
+      };
+      const spot = on ? fits(false, false) ?? fits(false, true) ?? fits(true, false) ?? fits(true, true) : null;
+      show(label, spot !== null);
+      if (!spot) return null;
+      label.classList.toggle("is-short", spot.short);
+      label.classList.toggle("is-left", spot.left);
+      label.style.transform = `translate(${Math.round(spot.x0)}px, ${Math.round(ly)}px)`;
+      return { x0: spot.x0 - 8, x1: spot.x0 + spot.w + 8, y0: ly - 4, y1: ly + h + 4 };
     };
-    const r = put(rover, marks.rover, SQUARE / 2, marks.name, true);
-    put(rover, marks.bracket, BRACKET / 2, null, true);
+    const r = put(rover.at, marks.rover, SQUARE / 2, marks.name, true);
+    put(rover.at, marks.bracket, BRACKET / 2, null, true);
     const l = put(ground.stops[0].at, marks.site, SQUARE / 2, marks.landing, false);
     if (r && l && r.x0 < l.x1 && l.x0 < r.x1 && r.y0 < l.y1 && l.y0 < r.y1) show(marks.landing, false);
   }

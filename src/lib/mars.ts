@@ -5,7 +5,8 @@ import * as A from "astronomy-engine";
 const CLOCK_LON = 77.43;
 /** Whole Mars days from the start of Mars Sol Date to the landing, sol 0 (18 Feb 2021). */
 const LANDING = 52304;
-const SOL_DAYS = 1.0274912517;
+/** A Mars day, in Earth days. */
+export const SOL_DAYS = 1.0274912517;
 /** Days from UTC to Terrestrial Time: 37 leap seconds and 32.184 s. */
 const TT = 69.184 / 86400;
 

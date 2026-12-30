@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { dayShort, hms, timeParts, timeText, weekday, zoneName } from "../lib/format";
+import { dayShort, hms, timeParts, timeText, weekday, zoneName, type Hms } from "../lib/format";
 
 // The oversized clock's lines, in the visitor's own time (docs/plans/local-time.md). In their own file, so the
 // loading screen, which shows them too, doesn't wait for the page's code.
@@ -17,7 +17,7 @@ export function ClockDate({ t, speed = 0 }: { t: Date; speed?: number }) {
 }
 
 /** Hours and minutes large, seconds small beside them, AM or PM over the seconds (base.css .clock-time). Heard as one time, not in pieces; the last colon isn't drawn, only copied. */
-export function Digits({ t }: { t: Date }) {
+export function Digits({ t }: { t: Date | Hms }) {
   const [h, m, s, half] = timeParts(t);
   return (
     <>

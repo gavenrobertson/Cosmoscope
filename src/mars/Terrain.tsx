@@ -6,7 +6,9 @@ import { cssMs } from "../lib/duration";
 import { tokenColor } from "../lib/oklch";
 import { motion } from "../scene/motion";
 import { easeInOut } from "../scene/flight";
-import { leanMap, Shadows, type Ground } from "./ground";
+import { displayTime, subscribe } from "../state/store";
+import { leanMap, Shadows, stopOn, type Ground } from "./ground";
+import { solShown } from "./time";
 
 /** Every how many points a tile is drawn, near to far, and how far away each begins, in km. */
 const STRIDES = [1, 2, 5], FROM = [0, 6, 13];
@@ -112,7 +114,7 @@ function index(n: number, s: number) {
   return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
-/** The ground, lit from where the Sun is there now. */
+/** The ground, lit from where the Sun is there at the time on the clock. */
 export function Terrain({ ground, onShown }: { ground: Ground; onShown: () => void }) {
   const gl = useThree((s) => s.gl), invalidate = useThree((s) => s.invalidate);
   const { group, tiles, material, shadows, sky } = useMemo(() => {
@@ -144,17 +146,20 @@ export function Terrain({ ground, onShown }: { ground: Ground; onShown: () => vo
     return { group, tiles, material, shadows, sky };
   }, [ground, gl]);
 
-  // The Sun moves a quarter of a degree a minute there, as here.
+  // Where the Sun was at the rover at the time on the clock. It moves a quarter of a degree a minute there, as here.
   useEffect(() => {
+    const was = new THREE.Vector3(), to = new THREE.Vector3();
     const light = () => {
-      const here = ground.stops[ground.stops.length - 1], sun = sunFrom(here.lat, here.lon, new Date());
-      material.uniforms.uSun.value.set(...sun);
+      const here = stopOn(ground.stops, solShown()), sun = sunFrom(here.lat, here.lon, displayTime());
+      if (was.lengthSq() && was.angleTo(to.set(...sun)) < 0.002) return; // a tenth of a degree
+      was.set(...sun);
+      material.uniforms.uSun.value.copy(was);
       shadows.cast(sun);
       invalidate();
     };
     light();
-    const timer = window.setInterval(light, 60000);
-    return () => clearInterval(timer);
+    const timer = window.setInterval(light, 60000), unsub = subscribe(light);
+    return () => { clearInterval(timer); unsub(); };
   }, [ground, material, shadows, invalidate]);
 
   useEffect(() => () => {

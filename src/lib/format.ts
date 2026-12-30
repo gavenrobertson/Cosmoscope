@@ -11,13 +11,15 @@ export const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes()
 // The clock's own time and dates are the visitor's (docs/plans/local-time.md): their time zone, and 12 or 24 hours
 // as their browser is set.
 const TWELVE = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 ?? false;
+/** A time of day as it is, with no time zone: on Mars (src/lib/mars.ts). */
+export type Hms = [h: number, m: number, s: number];
 /** The clock's pieces: ["9", "15", "10", "AM"], or ["21", "15", "10", ""]. */
-export function timeParts(d: Date): [string, string, string, string] {
-  const h = d.getHours();
-  return [TWELVE ? String(h % 12 || 12) : pad(h), pad(d.getMinutes()), pad(d.getSeconds()), TWELVE ? (h < 12 ? "AM" : "PM") : ""];
+export function timeParts(d: Date | Hms): [string, string, string, string] {
+  const [h, m, s] = d instanceof Date ? [d.getHours(), d.getMinutes(), d.getSeconds()] : d;
+  return [TWELVE ? String(h % 12 || 12) : pad(h), pad(m), pad(s), TWELVE ? (h < 12 ? "AM" : "PM") : ""];
 }
 /** "9:15:10 AM" or "21:15:10"; without the seconds, "9:15 AM" or "21:15". */
-export function timeText(d: Date, seconds = true) {
+export function timeText(d: Date | Hms, seconds = true) {
   const [h, m, s, half] = timeParts(d);
   return `${h}:${m}${seconds ? `:${s}` : ""}${half && `\u00a0${half}`}`;
 }

@@ -7,7 +7,7 @@ interface GroundFile { cols: number; rows: number; low: number; step: [number, n
 type StopRow = [number, number, number, number, number, number, number];
 interface RouteFile { fetched: string; stops: StopRow[]; line: { at: number[]; sol: number[] }[] }
 
-export interface Stop { sol: number; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number }
+export interface Stop { sol: number; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number; /** Its point on the track. */ point: number }
 export interface Ground {
   cols: number; rows: number;
   /** Kilometres between points, east and south. */
@@ -18,8 +18,8 @@ export interface Ground {
   halfX: number; halfZ: number;
   picture: THREE.Texture;
   stops: Stop[];
-  /** The driven line in pieces, as x, y, z. */
-  line: Float32Array[];
+  /** The driven line, point by point: x, y, z; how far along it is, in km; the sol it was driven; and whether a new piece starts there. */
+  track: { at: Float32Array; km: Float32Array; sol: Uint16Array; starts: Uint8Array };
 }
 
 async function file(name: string) {
@@ -53,15 +53,18 @@ export async function loadGround(small: boolean, anisotropy: number): Promise<Gr
   const zero = r.stops[0][5];
   const h = await heights(small ? "ground-40.bin" : "ground-20.bin", cols, rows, g.low, zero);
   const halfX = (g.cols * g.step[0]) / 2000, halfZ = (g.rows * g.step[1]) / 2000;
-  const ground: Ground = { cols, rows, dx: (g.step[0] * k) / 1000, dz: (g.step[1] * k) / 1000, h, halfX, halfZ, picture: await picture, stops: [], line: [] };
+  const ground: Ground = { cols, rows, dx: (g.step[0] * k) / 1000, dz: (g.step[1] * k) / 1000, h, halfX, halfZ, picture: await picture, stops: [], track: null! };
+  ground.track = laid(ground, r.line);
+  /** The last point driven by the end of a sol. */
+  let point = 0;
+  const upTo = (sol: number) => { while (point + 1 < ground.track.sol.length && ground.track.sol[point + 1] <= sol) point++; return point; };
   const squeeze = g.step[0] / g.step[1];
   ground.stops = r.stops.map(([sol, , , x, z, heightM, drivenM]) => ({
-    sol, heightM, drivenM,
+    sol, heightM, drivenM, point: upTo(sol),
     at: onGround(ground, x / 1000 - halfX, z / 1000 - halfZ),
     lat: ((g.north - z) / g.radius) * THREE.MathUtils.RAD2DEG,
     lon: ((g.east + x / squeeze) / g.radius) * THREE.MathUtils.RAD2DEG,
   }));
-  ground.line = r.line.map(({ at }) => laid(ground, at));
   const t = ground.picture;
   // Brightness only: one byte a pixel on the graphics chip, not four. Its rows run south, like the heights.
   t.format = THREE.RedFormat; t.internalFormat = "R8"; t.colorSpace = THREE.NoColorSpace; t.flipY = false;
@@ -77,18 +80,28 @@ export function heightAt(g: Ground, x: number, z: number) {
 }
 export const onGround = (g: Ground, x: number, z: number) => new THREE.Vector3(x, heightAt(g, x, z), z);
 
-/** A line laid on the ground: long straight parts get points between, so they follow the rises. */
-function laid(g: Ground, at: number[]) {
-  const out: number[] = [], step = Math.min(g.dx, g.dz);
-  for (let i = 0; i < at.length; i += 2) {
-    const x = at[i] / 1000 - g.halfX, z = at[i + 1] / 1000 - g.halfZ;
+/** The line laid on the ground: long straight parts get points between, so they follow the rises. */
+function laid(g: Ground, line: RouteFile["line"]): Ground["track"] {
+  const at: number[] = [], sols: number[] = [], starts: number[] = [], step = Math.min(g.dx, g.dz);
+  const put = (x: number, z: number, sol: number, start: boolean) => { at.push(x, heightAt(g, x, z), z); sols.push(sol); starts.push(+start); };
+  for (const { at: a, sol } of line) for (let i = 0; i < a.length; i += 2) {
+    const x = a[i] / 1000 - g.halfX, z = a[i + 1] / 1000 - g.halfZ;
     if (i) {
-      const [px, pz] = [at[i - 2] / 1000 - g.halfX, at[i - 1] / 1000 - g.halfZ], n = Math.ceil(Math.hypot(x - px, z - pz) / step);
-      for (let k = 1; k < n; k++) { const a = px + ((x - px) * k) / n, b = pz + ((z - pz) * k) / n; out.push(a, heightAt(g, a, b), b); }
+      const [px, pz] = [a[i - 2] / 1000 - g.halfX, a[i - 1] / 1000 - g.halfZ], n = Math.ceil(Math.hypot(x - px, z - pz) / step);
+      for (let k = 1; k < n; k++) put(px + ((x - px) * k) / n, pz + ((z - pz) * k) / n, sol[i / 2], false);
     }
-    out.push(x, heightAt(g, x, z), z);
+    put(x, z, sol[i / 2], !i);
   }
-  return new Float32Array(out);
+  const km = new Float32Array(sols.length);
+  for (let i = 1; i < km.length; i++) km[i] = km[i - 1] + Math.hypot(at[3 * i] - at[3 * i - 3], at[3 * i + 1] - at[3 * i - 2], at[3 * i + 2] - at[3 * i - 1]);
+  return { at: new Float32Array(at), km, sol: new Uint16Array(sols), starts: new Uint8Array(starts) };
+}
+
+/** Where the rover was on a sol: the last stop up to it, at the end of that sol's drive. Before its first drive, the landing site. */
+export function stopOn(stops: Stop[], sol: number) {
+  let lo = 0, hi = stops.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (stops[m].sol <= sol) lo = m; else hi = m - 1; }
+  return stops[lo];
 }
 
 /** Whether the ground hides a place from the camera: walks the sight line, a little above the ground at its end. */

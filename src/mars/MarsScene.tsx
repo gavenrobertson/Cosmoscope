@@ -6,10 +6,12 @@ import { useStore } from "../state/store";
 import { registry } from "../scene/registry";
 import { stepForKey } from "../scene/viewSteps";
 import { useMedia, WIDE } from "../ui/Sheet";
-import { isSmall, loadGround, type Ground } from "./ground";
+import { Follow } from "./Follow";
+import { isSmall, loadGround, type Ground, type Stop } from "./ground";
 import { MarsRig, marks, NEAREST } from "./MarsRig";
 import { Route } from "./Route";
 import { Terrain } from "./Terrain";
+import { useSol } from "./useSol";
 import "../scene/scene.css";
 
 /** Loads the ground for this screen, again after a failure (tries). */
@@ -27,6 +29,11 @@ function Loader({ tries, onGround, onFailed }: { tries: number; onGround: (g: Gr
   return null;
 }
 
+/** The sol the rover's place is known for: the one shown, or the last one reported. */
+function PlacedOn({ stops }: { stops: Stop[] }) {
+  return <>Sol {Math.min(useSol(), stops[stops.length - 1].sol)}</>;
+}
+
 /** The ground round the rover's route, full-bleed, with the rover and its way there on it. */
 export function MarsScene({ ground, onGround }: { ground: Ground | null; onGround: (g: Ground) => void }) {
   const [state, setState] = useState<"loading" | "failed" | "shown">("loading");
@@ -34,7 +41,6 @@ export function MarsScene({ ground, onGround }: { ground: Ground | null; onGroun
   const wide = useMedia(WIDE), covered = useStore((s) => s.sheet !== null) && !wide;
   const [failed] = useState(() => () => setState("failed")), [shown] = useState(() => () => setState("shown"));
   useEffect(() => () => ground?.picture.dispose(), [ground]);
-  const last = ground?.stops[ground.stops.length - 1];
 
   return (
     <>
@@ -64,6 +70,7 @@ export function MarsScene({ ground, onGround }: { ground: Ground | null; onGroun
           <OrbitControls makeDefault enableDamping enablePan={false} minDistance={NEAREST} minPolarAngle={0.02} />
           {ground ? (
             <>
+              <Follow ground={ground} />
               <Terrain ground={ground} onShown={shown} />
               <Route ground={ground} />
               <MarsRig ground={ground} />
@@ -71,7 +78,7 @@ export function MarsScene({ ground, onGround }: { ground: Ground | null; onGroun
           ) : <Loader tries={tries} onGround={onGround} onFailed={failed} />}
         </Canvas>
       </div>
-      <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. Zoomed out, it shows the whole route.</p>
+      <p className="visually-hidden" id="scene-keys">Arrow keys turn the view. Plus and minus zoom. Zoomed out, it shows the whole route. The sol ruler moves the rover along it.</p>
       <div className="scene-focus" aria-hidden="true">
         <p className="scene-keys label-mono" data-obstacle><span className="scene-keys-arrows">← → ↑ ↓</span> Turn · + − Zoom</p>
       </div>
@@ -80,7 +87,7 @@ export function MarsScene({ ground, onGround }: { ground: Ground | null; onGroun
         <i className="craft-marker" ref={(el) => { marks.rover = el; }} />
         <div className="label is-backed" data-backing ref={(el) => { marks.landing = el; }}><span className="label-name">Landing site</span></div>
         <div className="label is-selected is-backed" data-backing ref={(el) => { marks.name = el; }}>
-          <span className="label-name">Perseverance</span><span className="label-val">{last && `Sol ${last.sol}`}</span>
+          <span className="label-name">Perseverance</span><span className="label-val">{ground && <PlacedOn stops={ground.stops} />}</span>
         </div>
         <div className="mark rover-mark" ref={(el) => { marks.bracket = el; }}><i className="tl" /><i className="tr" /><i className="bl" /><i className="br" /></div>
       </div>
