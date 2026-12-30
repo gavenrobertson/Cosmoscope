@@ -331,12 +331,12 @@
   .sound-btn[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
   .source-verb { display: none; }
   .rail { inset: var(--masthead-h) var(--inset) auto var(--inset); width: auto; transform: none; row-gap: var(--space-2); padding-top: var(--space-2); }
-  /* Details joins the name's line, flush right; the actions row keeps only Mars's Go to surface. The negative
+  /* Details joins the name's line, flush right; which empties the actions row. The negative
      margin keeps Details' 29 px target from making the line taller. */
   .rail-actions { display: contents; }
   .rail > .body-name { grid-column: 1; align-self: baseline; }
   .rail .details-btn { grid-row: 2; grid-column: 2; align-self: baseline; justify-self: end; margin-block: calc(-1 * var(--space-2)); }
-  .rail .go-surface { grid-column: 1 / -1; justify-self: start; }
+  .rail .go-surface { grid-column: 1 / -1; order: 1; justify-self: start; } /* under the list (BodyRail) */
   /* Under the masthead the rail's backing is a full-width band, always on, so the two read as one panel:
      no line between them, one line under the rail. */
   .rail[data-backing]::after { inset: 0 calc(-1 * var(--inset)) calc(-1 * var(--space-3)); border-width: 0 0 1px; }

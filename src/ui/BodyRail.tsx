@@ -5,7 +5,7 @@ import { followLink } from "../state/router";
 import { PhotoRow } from "./Photos";
 import { Readouts } from "./Readouts";
 import { CraftGap, useCraftGap } from "./SpacecraftLayer";
-import { useRailCovered } from "./Sheet";
+import { useMedia, useRailCovered, WIDE } from "./Sheet";
 import { UnitsSwitch } from "./UnitsSwitch";
 import { useFoldCue } from "./useFoldCue";
 
@@ -13,13 +13,15 @@ import { useFoldCue } from "./useFoldCue";
  * Selected body: right rail on tablet and desktop, top block on phones (docs/plans/rail-redesign.md).
  * MI · KM ends the "Selected" line, which is the way back to the whole system while the camera is at a body
  * (docs/plans/planet-picker.md). Details sits in the actions row from 768 px up (first, then Go to surface),
- * and on the name's line on phones, where the actions row is left only for Mars's Go to surface. Each control is rendered once and
- * placed by CSS grid (live.css), so crossing a breakpoint (rotating a phone) never remounts it and focus stays.
+ * and on the name's line on phones. Each is rendered once and placed by CSS grid (live.css), so crossing a breakpoint
+ * (rotating a phone) never remounts it and focus stays. Go to surface is the exception: on phones it comes after the
+ * list, so picking Mars doesn't push the list down, and it moves in the page too, so Tab follows what's seen.
  */
 export function BodyRail() {
   const selected = useStore((s) => s.selected);
-  const covered = useRailCovered();
-  const surface = selected === "Mars", home = useStore((s) => s.flight.home);
+  const covered = useRailCovered(), wide = useMedia(WIDE);
+  const home = useStore((s) => s.flight.home);
+  const goSurface = selected === "Mars" && <a href="/mars" className="rail-action go-surface" onClick={followLink}>Go to surface <span aria-hidden="true">→</span></a>;
   const ref = useRef<HTMLElement>(null);
 
   useFoldCue(ref, selected, home);
@@ -49,9 +51,8 @@ export function BodyRail() {
       <h2 className={`body-name${isCraft(selected) ? " is-craft" : ""}`} id="body-name">{selected}</h2>
       {isCraft(selected) ? <CraftReadouts id={selected} /> : <><Readouts id={selected} /><PhotoRow key={selected} id={selected} /></>}
       <div className="rail-actions">
-        {/* Details first: on phones it sits on the name's line, above Go to surface, so focus follows the layout. */}
         <button type="button" className="rail-action details-btn" onClick={() => setState({ sheet: "details", photo: null })}>Details</button>
-        {surface && <a href="/mars" className="rail-action go-surface" onClick={followLink}>Go to surface <span aria-hidden="true">→</span></a>}
+        {wide && goSurface}
       </div>
       <ul className="body-list" aria-label="Fly to">
         {BODIES.map((b, i) => (
@@ -62,6 +63,7 @@ export function BodyRail() {
           </li>
         ))}
       </ul>
+      {!wide && goSurface}
     </aside>
   );
 }

@@ -45,6 +45,7 @@ export function Route({ ground }: { ground: Ground }) {
   }, [ground]);
   useEffect(() => { for (const l of lines) l.material.resolution.set(size.width, size.height); }, [lines, size]);
   useEffect(() => () => { for (const l of lines) { l.geometry.dispose(); l.material.dispose(); } }, [lines]);
-  useFrame(() => { driven.instanceCount = upTo[rover.passed]; lines[2].visible = driven.instanceCount > 0; });
+  const full = useMemo(() => lines.map((l) => l.material.opacity), [lines]);
+  useFrame(() => { lines.forEach((l, i) => { l.material.opacity = full[i] * rover.groundIn; }); driven.instanceCount = upTo[rover.passed]; lines[2].visible = driven.instanceCount > 0; });
   return <>{lines.map((l, i) => <primitive key={i} object={l} />)}</>;
 }

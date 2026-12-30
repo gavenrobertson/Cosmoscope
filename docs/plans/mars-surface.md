@@ -1,6 +1,6 @@
 # Plan: Mars surface
 
-Status: approved 2026-12-29. Steps 1 (ground, rover and route), 2 (clock and sol ruler) and 3 (photos) built; 4 to come.
+Status: approved 2026-12-29. All four steps built.
 
 ## Goal
 Going to Mars is the brief's first supporting action, and today `GO TO SURFACE` ends in empty boxes. The page should do for one rover what the sky does for the planets: **Perseverance is where it is right now.** Land beside it, see the ground it's on, the whole way it came, what time it is there, and the photos it just sent.

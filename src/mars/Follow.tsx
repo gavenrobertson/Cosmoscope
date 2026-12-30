@@ -6,7 +6,7 @@ import { stopOn, type Ground } from "./ground";
 import { solShown } from "./time";
 
 /** Where the rover's marker is: on the route, on its way to where the rover was on the sol shown. */
-export const rover = { at: new THREE.Vector3(), km: 0, /** The points of the route it has passed. */ passed: 0 };
+export const rover = { at: new THREE.Vector3(), km: 0, /** The points of the route it has passed. */ passed: 0, /** How far the ground has faded in, 0 to 1 (Terrain): the route comes in with it. */ groundIn: 0 };
 
 /** Puts the marker this far along the route. */
 function put({ track }: Ground, km: number) {

@@ -4,6 +4,8 @@
 /* As wide as its longest usual line ("Now · 10:02 AM CST · 15:02 UTC"; on phones "2083 sols ago · 18 Feb 2021"), so the panel, and the view framed round it, hold still as the sols go by. */
 .mars .clock-state { min-width: calc(30 * (1ch + 0.1em)); }
 @media (max-width: 767px) { .mars .clock-state { min-width: calc(27 * (1ch + 0.1em)); } }
+/* No reveal here: the rest of the page is up from the start, while the ground is still on its way. */
+.mars .view-controls { animation: none; }
 .mars .rail-home { text-decoration: none; }
 .mars .rover-reported { letter-spacing: 0.08em; }
 /* While the ground is on its way, or when it didn't come: in the middle of what the rail leaves. */
@@ -26,7 +28,8 @@
 }
 /* Where that's too short for the last line, the fold falls above it, not through it. */
 @media (min-width: 768px) and (max-height: 399px) {
-  .mars .rail[data-backing] { max-height: calc(4 * var(--space-1) + 26px + 24px + 3 * (2 * var(--space-1) + 26px) + 4px); }
+  .mars .rail[data-backing] { max-height: min(calc(4 * var(--space-1) + 26px + 24px + 3 * (2 * var(--space-1) + 26px) + 4px),
+    calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-4) - var(--space-5))); }
 }
 @media (max-width: 767px) and (max-height: 560px), (max-width: 359px) and (max-height: 640px) {
   .mars .rail > .rail-home { grid-column: 1 / 3; grid-row: 1; order: 0; margin-top: -10px; }
@@ -34,7 +37,7 @@
   .mars .rail > .body-name { grid-row: 2; }
   .mars .rail .details-btn { grid-column: 2 / 4; grid-row: 2; }
   /* ...as live.css has it, plus the way back's line. */
-  .mars .rail[data-backing] { max-height: min(60svh, calc(var(--space-2) + 1.3 * 11px + var(--space-2) + 32px + var(--space-2)
+  .mars .rail[data-backing] { max-height: min(var(--rail-max), calc(var(--space-2) + 1.3 * 11px + var(--space-2) + 32px + var(--space-2)
     + 1px + 2 * var(--space-2) + 1.3 * 11px + var(--space-2) + 20px + var(--space-3) + 1px)); }
 }
 /* A phone on its side: name, way back, MI · KM and Details on one line, so the band is as low as the sky's and clear of the clock. */
@@ -47,9 +50,9 @@
     + 1px + 2 * var(--space-2) + 1.3 * 11px + var(--space-2) + 20px + var(--space-3) + 1px)); }
 }
 @media (max-width: 767px) {
-  .ground-state { inset: var(--free-top, 50%) var(--inset) 0; }
+  .ground-state { inset: var(--free-top, 50%) var(--inset) var(--free-bottom, 0px); }
 }
-@media (max-width: 359px) {
+@media (max-width: 374px) {
   .mars .clock-state { min-width: 0; }
   .mars .clock-ago { display: none; } /* the date says it; both would run under the View buttons */
 }

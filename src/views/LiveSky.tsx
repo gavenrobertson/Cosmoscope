@@ -30,7 +30,7 @@ export function LiveSky() {
   return (
     <>
     {/* Before <main>, so it's the page's banner landmark; placed over the view like the rest (live.css). */}
-    <Masthead source={craft ? "JPL Horizons" : "astronomy-engine"} />
+    <Masthead source={craft ? "JPL Horizons" : "astronomy-engine"} held />
     <main className="live">
       {/* Focused when the view changes (src/App.tsx). Copy: the Home headline in docs/copy.md, once written. */}
       <h1 className="visually-hidden" id="page-title" tabIndex={-1}>Cosmoscope</h1>

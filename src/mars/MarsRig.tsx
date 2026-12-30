@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { cssMs } from "../lib/duration";
 import { tokenNumber } from "../lib/oklch";
 import { subscribe } from "../state/store";
-import { useMotion } from "../scene/motion";
+import { easeInOut } from "../scene/flight";
+import { motion, useMotion } from "../scene/motion";
 import { registry } from "../scene/registry";
 import { rover } from "./Follow";
 import { heightAt, hidden, onGround, type Ground } from "./ground";
@@ -12,6 +14,10 @@ import { goToSol } from "./time";
 
 /** Where the view opens: this far from the rover, west-south-west of it and a mile or so up, looking back along the route. */
 const OPEN = { dist: 4, tilt: 18, from: 246 };
+/** Where the way in begins: this high over the route, steeply down on it, this many degrees round from OPEN. */
+const OVER = { dist: 30, tilt: 68, round: -65 };
+/** How fast the way in goes once the visitor wants to be there. */
+const HURRY = 3;
 /** The least tilt, in degrees over the ground: nearly level by the rover, a map's view of the whole route from far off. */
 const LEAST = { near: 7, far: 42 };
 /** No closer: a pixel of the ground picture is 6 m, and nearer than this it's a blur. */
@@ -48,7 +54,7 @@ interface Box { x0: number; x1: number; y0: number; y1: number }
 /** The band the rover is framed in. right and end: the rail and the ruler; blocks: the clock and the View buttons. Labels keep off all of them. */
 interface Free extends Box { blocks: Box[]; right: number; end: number }
 /** What the panels leave open, in canvas pixels; the focus ring outlines it (scene.css). */
-function freeBand(width: number, height: number): Free {
+export function freeBand(width: number, height: number): Free {
   const phone = width < 768, pad = tokenNumber("--space-3"), host = registry.canvasHost, page = host?.getBoundingClientRect();
   const box = (sel: string, by = 0) => {
     const q = document.querySelector(sel)?.getBoundingClientRect(), left = page?.left ?? 0, top = page?.top ?? 0;
@@ -89,7 +95,7 @@ function pick(ground: Ground, camera: THREE.Camera, x: number, y: number, W: num
   return null;
 }
 
-/** Looks at the rover from close by, and at the whole route from far off; keeps over the ground; places the labels. */
+/** Comes down from over the route to beside the rover, then looks at it from close by, and at the whole route from far off; keeps over the ground; places the labels. */
 export function MarsRig({ ground }: { ground: Ground }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
@@ -103,18 +109,25 @@ export function MarsRig({ ground }: { ground: Ground }) {
   }, [ground]);
   const free = useRef<Free>({ x0: 0, x1: 0, y0: 0, y1: 0, blocks: [], right: 0, end: 0 });
   const opened = useRef(false);
+  /** The way in, 0 to 1 in time; null once it has landed. */
+  const arriving = useRef<{ k: number; last: number; rate: number; hurry: boolean; dist: number } | null>(null);
 
   useEffect(() => {
     registry.controls = controls;
     registry.camera = camera;
-    return () => { registry.controls = null; registry.camera = null; };
+    // A view step on the way in: it ends there and then, so the step isn't lost.
+    const end = registry.endFlight;
+    registry.endFlight = () => { if (arriving.current) { arriving.current = null; open(); } };
+    return () => { registry.controls = null; registry.camera = null; registry.endFlight = end; };
   }, [camera, controls]);
   // A tap on the route goes to the sol the rover drove there.
   useEffect(() => {
     const el = gl.domElement;
     let from: { x: number; y: number } | null = null, frame = 0;
     const near = (e: PointerEvent) => { const q = el.getBoundingClientRect(); return pick(ground, camera, e.clientX - q.left, e.clientY - q.top, q.width, q.height, e.pointerType === "mouse" ? 10 : 20); };
-    const down = (e: PointerEvent) => { from = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
+    // On the way in a drag, a tap or the wheel only hurries it along.
+    const hurry = () => { if (arriving.current) arriving.current.hurry = true; };
+    const down = (e: PointerEvent) => { hurry(); from = !arriving.current && e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null; };
     const up = (e: PointerEvent) => {
       if (!from || !e.isPrimary || Math.hypot(e.clientX - from.x, e.clientY - from.y) >= 6) return;
       const sol = near(e);
@@ -125,11 +138,16 @@ export function MarsRig({ ground }: { ground: Ground }) {
       frame = requestAnimationFrame(() => { frame = 0; el.style.cursor = near(e) === null ? "" : "pointer"; });
     };
     el.addEventListener("pointerdown", down);
+    el.addEventListener("wheel", hurry, { passive: true });
     el.addEventListener("pointerup", up);
     el.addEventListener("pointermove", over);
-    return () => { cancelAnimationFrame(frame); el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointermove", over); };
+    return () => { cancelAnimationFrame(frame); el.removeEventListener("pointerdown", down); el.removeEventListener("wheel", hurry); el.removeEventListener("pointerup", up); el.removeEventListener("pointermove", over); };
   }, [gl, camera, ground]);
-  useEffect(() => { if (controls) controls.enableDamping = !still; }, [controls, still]);
+  useEffect(() => {
+    if (!controls) return;
+    controls.enableDamping = !still;
+    if (still) registry.endFlight();
+  }, [controls, still]);
   useEffect(() => subscribe(() => invalidate()), [invalidate]);
 
   // Opens at the rover, and measures the panels again when they or the window change size.
@@ -145,10 +163,11 @@ export function MarsRig({ ground }: { ground: Ground }) {
     fit();
     if (!opened.current) {
       opened.current = true;
-      controls.target.copy(rover.at);
-      camera.position.setFromSphericalCoords(OPEN.dist, THREE.MathUtils.degToRad(90 - OPEN.tilt), THREE.MathUtils.degToRad(180 - OPEN.from)).add(rover.at);
-      camera.lookAt(rover.at);
-      controls.update();
+      if (motion.reduced) open();
+      else {
+        controls.enabled = false;
+        arriving.current = { k: 0, last: 0, rate: 1, hurry: false, dist: Math.min(OVER.dist, controls.maxDistance) };
+      }
     }
     const ro = new ResizeObserver(fit);
     for (const el of document.querySelectorAll(".rail, .clock")) ro.observe(el);
@@ -157,8 +176,36 @@ export function MarsRig({ ground }: { ground: Ground }) {
     return () => { gone = true; ro.disconnect(); };
   }, [camera, controls, ground, reach, size.width, size.height, invalidate]);
 
+  /** Beside the rover, as the view opens. */
+  function open() {
+    if (!controls) return;
+    controls.target.copy(rover.at);
+    stand(1, OPEN.dist);
+    controls.enabled = true;
+    controls.update();
+    invalidate();
+  }
+  /** Puts the camera this far from what it looks at, and this much of the way down from over the route (OVER) to beside the rover (OPEN). */
+  function stand(e: number, dist: number) {
+    const tilt = THREE.MathUtils.lerp(OVER.tilt, OPEN.tilt, e), from = OPEN.from + OVER.round * (1 - e);
+    camera.position.setFromSphericalCoords(dist, THREE.MathUtils.degToRad(90 - tilt), THREE.MathUtils.degToRad(180 - from)).add(controls!.target);
+    camera.lookAt(controls!.target);
+  }
+
   useFrame(() => {
     if (!controls) return;
+    const a = arriving.current;
+    if (a) {
+      // Its own clock: a slow frame (the first one sends the whole ground to the graphics chip) moves it on by a tenth of a second at most.
+      const now = performance.now(), dt = a.last ? Math.min(now - a.last, 100) : 0;
+      a.last = now;
+      if (a.hurry) a.rate += (HURRY - a.rate) * Math.min(1, dt / 200);
+      a.k = Math.min(1, a.k + (dt * a.rate) / cssMs("--dur-flight", 2600));
+      const e = easeInOut(a.k);
+      stand(e, a.dist * (OPEN.dist / a.dist) ** e);
+      if (a.k >= 1) { arriving.current = null; controls.enabled = true; }
+      invalidate();
+    }
     const dist = camera.position.distanceTo(controls.target), out = THREE.MathUtils.smoothstep(dist, OPEN.dist * 1.5, controls.maxDistance * 0.9);
     // Further off, the middle of the route takes the rover's place; the camera moves along with it.
     aim.lerpVectors(rover.at, middle, out);

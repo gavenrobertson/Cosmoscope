@@ -7,6 +7,7 @@ import { tokenColor } from "../lib/oklch";
 import { motion } from "../scene/motion";
 import { easeInOut } from "../scene/flight";
 import { displayTime, subscribe } from "../state/store";
+import { rover } from "./Follow";
 import { leanMap, Shadows, stopOn, type Ground } from "./ground";
 import { solShown } from "./time";
 
@@ -186,6 +187,7 @@ export function Terrain({ ground, onShown }: { ground: Ground; onShown: () => vo
       u.value = Math.max(0.001, easeInOut(k));
       invalidate();
     }
+    rover.groundIn = u.value;
   });
   return <primitive object={group} />;
 }
