@@ -1,6 +1,6 @@
 # Plan: Curiosity
 
-Status: approved 2026-12-30. Steps 1 and 2 are built; step 3 isn't started.
+Status: approved 2026-12-30. Built, reviewed twice and on the preview, 2027-01-01.
 
 ## Goal
 The Mars view does for one rover what the sky does for the planets. This adds the other one that's driving: **Curiosity is where it is right now too**, partway up a mountain, 14 years in. Same page, same controls, a different place: a second reason to stay on Mars, and the longest rover trip there is to scrub through.
@@ -56,7 +56,7 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 - `docs/copy.md`, `docs/DESIGN.md`, `docs/brief.md` (data sources)
 
 ## Risks / open questions
-- **Photo choice was the largest unknown.** Solved: the Worker reads NASA's very small copies (1 to 6 KB each, 32 at most a sol), about 10 ms of computing here. To check on Cloudflare itself with the preview.
+- **Photo choice was the largest unknown.** Solved: the Worker reads NASA's very small copies (1 to 6 KB each, 32 at most a sol), about 10 ms of computing here. **On Cloudflare it takes more:** across 93 answers on the preview (both rovers, photos and routes), half took over 31 ms and the longest about 109. None failed, but the free plan's limit is 10 ms, and Cloudflare stops a Worker that is over it consistently. Before the real launch: the paid plan ($5 a month), or choose the photos ahead of time.
 - **The very small copies are in color**, also where the large photo is gray. Each of their pixels is 8 by 8 of the large photo's, from the top left, so the color can be laid over it exactly. Done that way, as the user chose.
 - **Some sols have few photos worth showing**: sol 1 only blurred ones through dust covers, sol 5118 only films of clouds. The page offers the nearest sol that has some.
 - **The steep ground** may show the route passing behind ridges more than at Jezero, and the start of the way down has to clear Mount Sharp.
@@ -68,10 +68,10 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 
 ## Done when
 - [x] Position, distance, climb and time checked against NASA's own figures for three sols, one the latest
-- [ ] Perseverance's page compared before and after: same pictures, same numbers
+- [x] Perseverance's page compared before and after: same pictures, same numbers
 - [x] At least 20 sols of photos looked at: no blank, dark or half-missing frame
 - [x] Each photo carries its camera, sol, time (where NASA gives when it was taken) and credit
-- [ ] NASA down, no photos, slow network, reduced motion each looked at
-- [ ] Screenshots at 375 / 768 / 1440 and a phone on its side reviewed, flaws fixed
-- [ ] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
-- [ ] Real copy in
+- [x] NASA down, no photos, slow network, reduced motion each looked at
+- [x] Screenshots at 375 / 768 / 1440 and a phone on its side reviewed, flaws fixed
+- [x] `scripts/slop-scan.sh` clean; Defaults and bans checked by eye
+- [x] Real copy in
