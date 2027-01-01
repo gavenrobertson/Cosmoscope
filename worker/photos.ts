@@ -222,13 +222,14 @@ export async function solPhotos<F>(of: Source<F>, get: Get, sol: number, now: nu
 /** The newest photos there are: back from the newest sol to one with three to show. */
 export async function newestPhotos<F>(of: Source<F>, get: Get): Promise<SolPhotos> {
   let sol: number | null = await of.newest(get), best: SolPhotos | null = null;
-  for (let i = 0, looks = LOOKS; i < 3 && sol !== null; i++) {
+  // left: of the 50 requests, after the two for the newest sol. A sol takes its pages of the feed and a look at each picture.
+  for (let i = 0, left = 46; i < 3 && sol !== null; i++) {
     // One or two photos are better than none, if the sols before them don't come.
     try {
-      const { found, looked }: { found: SolPhotos; looked: number } = await pick(of, get, sol, 600, looks);
+      const { found, looked }: { found: SolPhotos; looked: number } = await pick(of, get, sol, 600, Math.min(LOOKS, left - PAGES));
       if (!best || found.photos.length > best.photos.length) best = found;
-      looks -= looked;
-      if (best.photos.length >= 3 || looks < 6) break;
+      left -= looked + 1;
+      if (best.photos.length >= 3 || left - PAGES < 6) break;
       sol = await of.nearest(get, sol, "before");
     } catch (e) {
       if (!best?.photos.length) throw e;
