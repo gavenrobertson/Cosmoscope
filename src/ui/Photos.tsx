@@ -17,6 +17,8 @@ function useAllFailed(count: number, lazy = false): [boolean, { onError: (e: Syn
 interface Pic { src: string; wide?: string }
 export interface Thumb extends Pic { key: string; /** Where it is among the photos in Details. */ index: number; title: string }
 export interface GridPhoto extends Pic {
+  /** NASA's small copy, for a large one that's gray: its color is laid over it. */
+  color?: string;
   key: string; href: string; title: string;
   /** What only screen readers need to tell it from the next one. */
   more?: string;
@@ -26,6 +28,26 @@ export interface GridPhoto extends Pic {
 }
 /** NASA's rover photos come 320 and 800 px wide, and are cropped to a square a third narrower than they are. */
 const sizes = ({ src, wide }: Pic, px: number) => (wide ? { srcSet: `${src} 320w, ${wide} 800w`, sizes: `${px}px` } : {});
+
+/**
+ * Draws a raw photo with the color of NASA's small copy. Half size, as each 2 by 2 of a raw photo is one red, one blue
+ * and two green dots of the sensor, which would show as a grid. The copy has a pixel for each 8 by 8, from the top left,
+ * and leaves out what's over at the right and the bottom: its last column and row stand in there.
+ */
+function develop(canvas: HTMLCanvasElement, photo: HTMLImageElement, copy: HTMLImageElement) {
+  const W = photo.naturalWidth >> 1, H = photo.naturalHeight >> 1, w = Math.ceil(W / 4), h = Math.ceil(H / 4), cw = copy.naturalWidth, ch = copy.naturalHeight;
+  if (cw > w || ch > h || cw < w * 0.8 || ch < h * 0.8) return; // not a copy of that kind: the photo stays gray
+  const color = document.createElement("canvas"), a = color.getContext("2d"), c = canvas.getContext("2d");
+  if (!a || !c) return;
+  color.width = w; color.height = h;
+  a.drawImage(copy, 0, 0);
+  if (w > cw) a.drawImage(copy, cw - 1, 0, 1, ch, cw, 0, w - cw, ch);
+  if (h > ch) a.drawImage(color, 0, ch - 1, w, 1, 0, ch, w, h - ch);
+  canvas.width = W; canvas.height = H;
+  c.drawImage(photo, 0, 0, W, H);
+  c.globalCompositeOperation = "color";
+  c.drawImage(color, 0, 0, w * 4, h * 4);
+}
 
 /** A row of thumbnails for the rail. Each opens Details at that photo. If none load, `failed` stands in. */
 export function Thumbs({ photos, failed = null }: { photos: Thumb[]; failed?: ReactNode }) {
@@ -75,7 +97,19 @@ export function PhotoGrid({ heading, photos, lazy = false, children }: { heading
           {photos.map((p, i) => (
             <li key={p.key}>
               <a href={p.href} target="_blank" rel="noreferrer" data-start={i === start || undefined}>
-                <span className="photo-frame"><img src={p.src} {...sizes(p, 220)} alt="" width={148} height={148} loading={lazy ? "lazy" : undefined} decoding="async" referrerPolicy="no-referrer" {...watch} /></span>
+                <span className="photo-frame">
+                  <img src={p.src} {...sizes(p, 220)} alt="" width={148} height={148} loading={lazy ? "lazy" : undefined} decoding="async" referrerPolicy="no-referrer" {...watch}
+                    onLoad={(e) => {
+                      watch.onLoad();
+                      const photo = e.currentTarget, canvas = photo.nextElementSibling;
+                      if (!p.color || !(canvas instanceof HTMLCanvasElement)) return;
+                      const copy = new Image();
+                      copy.referrerPolicy = "no-referrer";
+                      copy.onload = () => develop(canvas, photo, copy);
+                      copy.src = p.color;
+                    }} />
+                  {p.color && <canvas className="photo-developed" width={0} height={0} />}
+                </span>
                 <span className="photo-title">{p.title}</span>
                 <span className="visually-hidden">{p.more} (opens in a new tab)</span>
               </a>

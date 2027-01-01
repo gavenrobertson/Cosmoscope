@@ -13,7 +13,7 @@ const toDetails = () => document.querySelector<HTMLElement>(".rail .details-btn"
 
 /** Perseverance's come in two sizes; Curiosity's have a small copy for the rail, too small for Details. */
 const small = (p: RoverPhoto) => (p.small ? { src: p.small } : { src: `${p.src}_320.jpg`, wide: `${p.src}_800.jpg` });
-const large = (p: RoverPhoto) => (p.small ? { src: p.src } : small(p));
+const large = (p: RoverPhoto) => (p.small ? { src: p.src, color: p.raw && p.small } : small(p));
 /** The rover's time of day when it was taken, in the visitor's style: "3:41 PM". Nothing for one put together later. */
 const taken = (p: RoverPhoto) => { if (!p.at) return []; const [h, m] = p.at.split(":").map(Number); return [timeText([h, m, 0], false)]; };
 
@@ -67,11 +67,11 @@ export function RoverDetails({ stops }: { stops: Stop[] | null }) {
       <div className="rover-details" ref={box}>
         <PhotoGrid key={`${of} ${found?.photos[0]?.id}`} heading={heading} lazy photos={(found?.photos ?? []).map((p, i) => {
           const note = places[i] && NOTE[places[i]];
-          return { key: p.id, href: photo(p.id), ...large(p), title: p.camera, more: taken(p).map((t) => `, ${t}`).join(""), lines: [`Sol ${found!.sol}`, ...taken(p), ...(note ? [note] : [])], credit: p.credit };
+          return { key: p.id, href: photo(p.id), ...large(p), title: p.camera, more: taken(p).map((t) => `, ${t}`).join(""), lines: [`Sol ${found!.sol}`, ...taken(p), ...(p.raw ? ["Color added"] : []), ...(note ? [note] : [])], credit: p.credit };
         })}>
           {failed ? <PhotosFailed onRetry={retryPhotos} /> : !found ? <p className="sheet-text" role="status">Loading the photos</p> : !found.photos.length ? <None nearest={found.nearest} onGo={() => setState({ photo: null })} /> : (
             <p className="sheet-text">Picked from the raw photos {name} sent that sol{id === "curiosity" && ", color first"}. {id === "curiosity"
-              ? found.photos.some((p) => p.raw) && "The gray ones from Mastcam, its color camera, are as they left it, before their color is worked out."
+              ? found.photos.some((p) => p.raw) && "Many from Mastcam, its color camera, come in gray with a small copy in color. That color is laid over them here."
               : "Raw means the colors are the camera\u2019s own: Mars isn\u2019t as green as some of them."}{places.includes("unmapped") && " It had driven on since its last reported place, so where these were taken isn\u2019t on the map yet."}</p>
           )}
         </PhotoGrid>

@@ -32,7 +32,7 @@ The Mars view does for one rover what the sky does for the planets. This adds th
 The two maps are 7.6 and 50 GB, too big to download, but they can be read a row at a time. A rough ground took under a minute that way.
 
 ## What's different from Perseverance
-- **Black and white, more often.** Curiosity's color camera sends many frames as raw sensor data, which look gray, and the finished color ones come later or never. Its newest photos are often all gray (today's are). We show color first where there is some and say so in Details. We don't color them in.
+- **Black and white, more often.** Curiosity's color camera sends many frames as raw sensor data, which look gray, and the finished color ones come later or never. Its newest photos are often all gray (today's are). We show color first where there is some and say so in Details. (Changed after step 2: NASA sends a small copy in color with each gray one, and Details lays that color over it, marked `COLOR ADDED`.)
 - **Which photos to leave out.** The feed has cloud movies, blank sky and frames of its own deck. The present rules are for Perseverance's file names and sizes; Curiosity needs its own.
 - **No small copies of the color camera's photos.** Navigation photos have a 50 KB copy; the color camera's are 85 to 380 KB each, or a very small one. The rail uses the very small ones; Details loads full ones as they scroll into view.
 - **Where a photo was taken.** The color camera's photos don't say which stop, only the sol. The line about photos taken before that sol's drive only shows when NASA gives the stop.
@@ -57,7 +57,7 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 
 ## Risks / open questions
 - **Photo choice was the largest unknown.** Solved: the Worker reads NASA's very small copies (1 to 6 KB each, 32 at most a sol), about 10 ms of computing here. To check on Cloudflare itself with the preview.
-- **The very small copies are in color**, also where the large photo is gray. So the rail shows Mastcam in color, and Details the same photo in gray, and says why. Laying that color over the gray photo would work; it's a question for the user, since this plan says we don't color them in.
+- **The very small copies are in color**, also where the large photo is gray. Each of their pixels is 8 by 8 of the large photo's, from the top left, so the color can be laid over it exactly. Done that way, as the user chose.
 - **Some sols have few photos worth showing**: sol 1 only blurred ones through dust covers, sol 5118 only films of clouds. The page offers the nearest sol that has some.
 - **The steep ground** may show the route passing behind ridges more than at Jezero, and the start of the way down has to clear Mount Sharp.
 - **The photo service isn't documented**, like the rover-map files. If it's down, the page says so with Try again, as now.
@@ -66,7 +66,7 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 - **Left out:** flying between the rovers, the orbiters, a 3D rover, finer ground near the rover.
 
 ## Done when
-- [ ] Position, distance, climb and time checked against NASA's own figures for three sols, one the latest
+- [x] Position, distance, climb and time checked against NASA's own figures for three sols, one the latest
 - [ ] Perseverance's page compared before and after: same pictures, same numbers
 - [x] At least 20 sols of photos looked at: no blank, dark or half-missing frame
 - [x] Each photo carries its camera, sol, time (where NASA gives when it was taken) and credit
