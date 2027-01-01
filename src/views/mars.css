@@ -29,7 +29,8 @@
   .mars .rail .details-btn { grid-column: 2; grid-row: 2; align-self: baseline; justify-self: end; } /* ends the name's line, over the fold */
   .mars .rail .go-rover { grid-column: 1 / -1; grid-row: 3; justify-self: start; } /* over the fold too, or nobody here learns of the other rover */
   .mars .rail .rail-action { margin-block: calc(-1 * var(--space-2)); } /* its target is taller than the line */
-  .mars .rail .go-rover { margin-bottom: calc(var(--space-1) - var(--space-2)); }
+  .mars .rail .go-rover { margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(var(--space-1) - var(--space-2)); padding-inline: var(--space-2); }
+  .mars .rail .go-rover:focus-visible { outline-offset: -4px; } /* or the ring would cross the name over it; the padding keeps it off the letters */
   .mars .rail[data-backing] { max-height: calc(100svh - var(--masthead-h) - var(--ruler-h) - 2 * var(--space-4) - var(--space-5)); row-gap: var(--space-1); padding-block: var(--space-1) var(--space-2); }
 }
 /* Where that's too short for the last line, the fold falls above it, not through it. */

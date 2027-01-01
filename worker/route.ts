@@ -79,9 +79,9 @@ function distances(s: Stops["features"], mission: string): number[] {
     return s.map(({ properties: p }) => (driven = Math.max(driven, p.dist_total_m)));
   }
   // Curiosity's published distance is dist_km. It's 0 at a few stops, and at one it's 10 km too much: none is more than what comes after it.
-  // One could be mistyped too low as well: a kilometre below those around it, it counts as 0.
+  // One could be mistyped too low as well, or the newest too high: a kilometre off those around it, it counts as 0.
   const said = s.map(({ properties: p }) => p.dist_km);
-  const km = said.map((v, i) => { const by = said.slice(Math.max(0, i - 3), i + 4).filter(Boolean).sort((a, b) => a - b); return v < by[by.length >> 1] - 1 ? 0 : v; });
+  const km = said.map((v, i) => { const by = said.slice(Math.max(0, i - 3), i + 4).filter(Boolean).sort((a, b) => a - b); const off = v - by[by.length >> 1]; return off < -1 || (off > 1 && i === said.length - 1) ? 0 : v; });
   const missing = km.map((v) => !v);
   for (let i = km.length - 1, least = Infinity; i >= 0; i--) { if (km[i]) least = Math.min(least, km[i]); km[i] = least; }
   // The stops that say 0 have taken the next one's: they get the last one's instead.
@@ -95,6 +95,7 @@ export async function route(get: (url: string) => Promise<Response>, now: Date, 
   const file = <T>(name: string) => get(`${FILES}${mission}/Layers/json/${mission}_${name}.json`).then((r) => r.json() as Promise<T>);
   const [stops, drives] = await Promise.all([file<Stops>("waypoints"), file<Drives>("traverse")]);
   const driven = distances(stops.features, mission), days = new Map<number, number[]>(), ends: { at: P; sol: number }[] = [];
+  let last: number[] | undefined;
   stops.features.forEach(({ properties: s, geometry: { coordinates: c } }, i) => {
     const [x, z] = place(c);
     if (!(x > 0 && x < wide && z > 0 && z < high)) throw new Error(`Sol ${s.sol} is off the map: widen it`);
@@ -103,11 +104,11 @@ export async function route(get: (url: string) => Promise<Response>, now: Date, 
     if (mission === "MSL") {
       // Its total is rounded to 10 m, so what it drove that sol comes along. A stop it didn't drive to is only new numbers
       // for the same place: it takes them, and its old ones go at the end, as photos have either.
-      const last = [...days.values()].at(-1), today = days.get(s.sol);
+      const today = days.get(s.sol);
       if (last && s.dist_m < 0.5) { last.push(last[1], last[2]); [last[1], last[2]] = [s.site, s.drive]; return; }
       row.push(Math.round((today?.[7] ?? 0) + s.dist_m));
     }
-    days.set(s.sol, row);
+    days.set(s.sol, last = row);
   });
   // A few drives start again from somewhere the rover had been, and nothing joins those.
   const line: { at: number[]; sol: number[] }[] = [];
