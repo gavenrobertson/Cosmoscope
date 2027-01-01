@@ -253,7 +253,7 @@ export function MarsRig({ ground }: { ground: Ground }) {
       const [whole, part, h] = sizeOf(label), ly = y - 18 - h;
       const fits = (short: boolean, left: boolean) => {
         const w = short ? part : whole, x0 = left ? x - 18 - w : x + 18;
-        return x0 >= 8 && x0 + w <= right - 8 && ly >= y0 + 8 && !blocks.some((b) => x0 < b.x1 && x0 + w > b.x0 && ly < b.y1 && ly + h > b.y0) ? { short, left, x0, w } : null;
+        return x0 >= 16 && x0 + w <= right - 16 && ly >= y0 + 8 && !blocks.some((b) => x0 < b.x1 && x0 + w > b.x0 && ly < b.y1 && ly + h > b.y0) ? { short, left, x0, w } : null;
       };
       const spot = on ? fits(false, false) ?? fits(false, true) ?? fits(true, false) ?? fits(true, true) : null;
       show(label, spot !== null);

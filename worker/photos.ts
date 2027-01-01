@@ -29,7 +29,7 @@ const CAMERAS: Record<string, string> = {
   EDL_RDCAM: "Landing camera", FRONT_HAZCAM_LEFT_A: "Front hazard camera", REAR_HAZCAM_LEFT: "Rear hazard camera",
 };
 const ORDER = Object.keys(CAMERAS);
-const MOST = 24;
+export const MOST = 24;
 /** Small pictures looked at for one request, and pages of the feed: with the odd search, under the 50 requests a free Worker may make. */
 const LOOKS = 32, PAGES = 6;
 
@@ -191,13 +191,31 @@ async function pick<F>(of: Source<F>, get: Get, sol: number, seconds: number, lo
   return { looked: best.length + all.asked, found: { sol, photos: chosen.map(of.photo), lead: three.map((x) => chosen.indexOf(x)), nearest: null, whole: all.whole && !copies.includes(null) } };
 }
 
+/**
+ * The next sol that has photos to show, either way: what the feed calls a photo can be empty sky, so the best few are
+ * looked at, for as many sols as there are requests left. After that it's the next one that may have some.
+ */
+async function showing<F>(of: Source<F>, get: Get, from: number, way: "before" | "after", now: number, left: number): Promise<number | null> {
+  const few = 6;
+  for (let sol = from; ;) {
+    const next = await of.nearest(get, sol, way);
+    left--;
+    if (next === null || left < PAGES + few + 1) return next;
+    const seen = await pick(of, get, next, keep(next, now), few).catch(() => null);
+    if (!seen || seen.found.photos.length) return next;
+    left -= seen.looked;
+    sol = next;
+  }
+}
+
 /** A sol's photos. Recent sols keep getting more for weeks, as the rover sends its backlog. */
 export async function solPhotos<F>(of: Source<F>, get: Get, sol: number, now: number): Promise<SolPhotos> {
-  const { found } = await pick(of, get, sol, keep(sol, now), LOOKS);
+  const { found, looked } = await pick(of, get, sol, keep(sol, now), LOOKS);
   if (found.photos.length) return found;
   const newest = await of.newest(get);
-  if (sol >= newest) { found.nearest = sol > newest ? newest : await of.nearest(get, sol, "before"); return found; }
-  const [before, after] = await Promise.all([sol > 0 ? of.nearest(get, sol, "before") : null, of.nearest(get, sol, "after")]);
+  // What's left of the 50 requests, for each way.
+  const ways = sol >= newest ? 1 : 2, left = Math.floor((48 - looked - 2) / ways), from = Math.min(sol, newest + 1);
+  const [before, after] = await Promise.all([sol > 0 ? showing(of, get, from, "before", now, left) : null, ways > 1 ? showing(of, get, sol, "after", now, left) : null]);
   found.nearest = before === null || (after !== null && after - sol < sol - before) ? after : before;
   return found;
 }

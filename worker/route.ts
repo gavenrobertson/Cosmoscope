@@ -79,14 +79,17 @@ function distances(s: Stops["features"], mission: string): number[] {
     return s.map(({ properties: p }) => (driven = Math.max(driven, p.dist_total_m)));
   }
   // Curiosity's published distance is dist_km. It's 0 at a few stops, and at one it's 10 km too much: none is more than what comes after it.
-  const km = s.map(({ properties: p }) => p.dist_km);
+  // One could be mistyped too low as well: a kilometre below those around it, it counts as 0.
+  const said = s.map(({ properties: p }) => p.dist_km);
+  const km = said.map((v, i) => { const by = said.slice(Math.max(0, i - 3), i + 4).filter(Boolean).sort((a, b) => a - b); return v < by[by.length >> 1] - 1 ? 0 : v; });
+  const missing = km.map((v) => !v);
   for (let i = km.length - 1, least = Infinity; i >= 0; i--) { if (km[i]) least = Math.min(least, km[i]); km[i] = least; }
   // The stops that say 0 have taken the next one's: they get the last one's instead.
-  s.forEach(({ properties: p }, i) => { if (!p.dist_km) km[i] = i ? km[i - 1] : 0; });
+  missing.forEach((none, i) => { if (none) km[i] = i ? km[i - 1] : 0; });
   return km.map((v) => v * 1000);
 }
 
-/** stops: the end of each sol it drove, as src/mars/ground.ts reads them. line: the way between, in pieces, as it's missing in places. */
+/** stops: the end of each sol it drove (and, for Curiosity, what it drove that sol and the place's older numbers), as src/mars/ground.ts reads them. line: the way between, in pieces, as it's missing in places. */
 export async function route(get: (url: string) => Promise<Response>, now: Date, site: Site = SITES.perseverance) {
   const { mission } = site, place = placeOn(site), wide = site.cols * site.step * squeeze(site), high = site.rows * site.step;
   const file = <T>(name: string) => get(`${FILES}${mission}/Layers/json/${mission}_${name}.json`).then((r) => r.json() as Promise<T>);
@@ -98,9 +101,10 @@ export async function route(get: (url: string) => Promise<Response>, now: Date, 
     ends.push({ at: [x, z], sol: s.sol });
     const row = [s.sol, s.site, s.drive, round(x), round(z), round(c[2]), Math.round(driven[i])];
     if (mission === "MSL") {
-      // Its total is rounded to 10 m, so what it drove that sol comes along. A stop it didn't drive to is only a new number for the same place.
-      const today = days.get(s.sol);
-      if (i && !today && !s.dist_m) return;
+      // Its total is rounded to 10 m, so what it drove that sol comes along. A stop it didn't drive to is only new numbers
+      // for the same place: it takes them, and its old ones go at the end, as photos have either.
+      const last = [...days.values()].at(-1), today = days.get(s.sol);
+      if (last && s.dist_m < 0.5) { last.push(last[1], last[2]); [last[1], last[2]] = [s.site, s.drive]; return; }
       row.push(Math.round((today?.[7] ?? 0) + s.dist_m));
     }
     days.set(s.sol, row);

@@ -63,6 +63,7 @@ The two maps are 7.6 and 50 GB, too big to download, but they can be read a row 
 - **The photo service isn't documented**, like the rover-map files. If it's down, the page says so with Try again, as now.
 - **The terms of use** of the USGS Gale maps: read. No limits, credit asked for; it's in About.
 - **A false cliff** of about 10 m, where USGS joined a fine height map to a coarser one, crosses the slope 1.8 miles south-east of the route. It's eased over 200 m.
+- **For later:** on a slow connection the distance and climb wait for the ground's files, though the small route file has them. True of Perseverance too.
 - **Left out:** flying between the rovers, the orbiters, a 3D rover, finer ground near the rover.
 
 ## Done when

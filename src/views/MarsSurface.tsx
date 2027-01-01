@@ -37,7 +37,7 @@ export function MarsSurface() {
         <AboutSheet>
           <section className="sheet-section" aria-labelledby="about-ground">
             <h3 className="label-mono" id="about-ground">This view</h3>
-            <p className="sheet-text">The ground is measured, not drawn: heights every 20 metres (40 on phones) from stereo pictures taken in orbit, at true scale. The picture on it is black and white, tinted with Mars&rsquo;s color, and the light falls from where the Sun is there at the time on the clock. A little of the afternoon it was taken in is still in it.</p>
+            <p className="sheet-text">The ground is measured, not drawn: heights every 20 metres (40 on phones) from stereo pictures taken in orbit, at true scale. The picture on it is black and white, tinted with Mars&rsquo;s color, and the light falls from where the Sun is there at the time on the clock. A little of the afternoon it was taken in is still in it.{id === "curiosity" && " It\u2019s joined from several, and a faint edge shows where some of them meet."}</p>
             <p className="sheet-text">{name} and its route are where NASA&rsquo;s rover map last put them. On a sol it drove, it&rsquo;s shown where it stopped. The rover is far too small to see from here, so it&rsquo;s marked with a square.</p>
             <p className="sheet-text">A sol is a day on Mars: 24 hours 40 minutes of ours. They&rsquo;re counted from the landing, and the big clock splits each into 24 hours of its own, as the mission&rsquo;s does. Drag the ruler, or pick a place on the route, to go back to another sol at the same time of day. Taller ticks are sols it drove.</p>
             {id === "perseverance"

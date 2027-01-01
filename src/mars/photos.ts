@@ -62,8 +62,8 @@ export function usePhotoLoader() {
 /** Where a photo was taken, if not where the rover is shown that sol: before or on that sol's drive, or since the last place NASA reported. */
 export function takenAt(p: RoverPhoto, sol: number, stops: Stop[]): "before" | "during" | "unmapped" | null {
   if (p.site === null || p.drive === null) return null; // NASA doesn't say
-  const last = stops[stops.length - 1], here = stopOn(stops, sol), then = stops.find((s) => s.site === p.site && s.drive === p.drive);
-  if (then ? then.at.distanceTo(here.at) < 0.005 : p.site === here.site && p.drive === here.drive) return null;
+  const last = stops[stops.length - 1], here = stopOn(stops, sol), is = (s: Stop) => (s.site === p.site && s.drive === p.drive) || s.was.some((n, i) => !(i % 2) && n === p.site && s.was[i + 1] === p.drive), then = stops.find(is);
+  if (then && then.at.distanceTo(here.at) < 0.005) return null;
   if (p.site > last.site || (p.site === last.site && p.drive > last.drive)) return "unmapped";
   // It lands at (3, 0) and has no stop there; everything before its first drive is at the landing site.
   if (!then) return here === stops[0] ? null : "during";

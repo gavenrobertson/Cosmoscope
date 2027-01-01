@@ -5,12 +5,12 @@
 // color all the same, and says enough to judge the photo by (jpeg.ts).
 import { solAt } from "../src/lib/mars";
 import { squares, type Squares } from "./jpeg";
-import type { Get, RoverPhoto, Source } from "./photos";
+import { MOST, type Get, type RoverPhoto, type Source } from "./photos";
 
 interface Raw {
   id: number; sol: number; imageid: string; instrument: string; is_thumbnail: boolean; https_url: string; image_credit: string;
   date_taken: string; subframe_rect: string | null; site: number | null; drive: number | null;
-  extended: { mast_az: string | null; mast_el: string | null };
+  extended: { mast_az?: string | null; mast_el?: string | null };
 }
 /** A frame, with the small copy to look at (and its shorter side, once it has been), and where the rover stood if that's known. */
 interface Frame { x: Raw; copy: string; side?: number; site: number | null; drive: number | null; /** Its ID in parts, for the color cameras: up to the letter that says what kind of file it is. */ shot: string; kind: string }
@@ -30,7 +30,17 @@ const FILM = 20, STRIP = 20;
 /** Its landing longitude and sol 0, as in src/mars/rovers.ts. */
 const CLOCK = { lon: 137.41, landing: 49269 };
 
-const ask = (get: Get, seconds: number, rest: string) => get(`${API}&${rest}`, seconds).then((r) => r.json() as Promise<{ items: Raw[]; total: number }>);
+/** What the service answers, without any entry that isn't whole: one of those shouldn't cost the sol. */
+async function ask(get: Get, seconds: number, rest: string): Promise<{ items: Raw[]; total: number }> {
+  const { items, total } = await (await get(`${API}&${rest}`, seconds)).json() as { items: (Partial<Raw> | null)[]; total: number };
+  const whole = items.flatMap((x) => {
+    if (!x || ![x.imageid, x.https_url, x.date_taken, x.instrument].every((v) => typeof v === "string") || Number.isNaN(Date.parse(x.date_taken!))) return [];
+    // Half its files are on another address of NASA's, which only sends on to this one.
+    const https_url = x.https_url!.replace("//mars.jpl.nasa.gov/", "//mars.nasa.gov/");
+    return https_url.startsWith("https://mars.nasa.gov/") ? [{ ...x, https_url, extended: x.extended ?? {} } as Raw] : [];
+  });
+  return { items: whole, total: Number(total) || 0 };
+}
 const page = (get: Get, sol: number, seconds: number, n: number, per = PER) =>
   ask(get, seconds, `order=date_taken+asc,id+asc&per_page=${per}&page=${n}&condition_2=${sol}:sol:in&condition_3=${ASKED}:instrument:in`);
 
@@ -43,8 +53,6 @@ function at(x: Raw) {
   const m = Math.floor((((solAt(new Date(x.date_taken), CLOCK) % 1) + 1) % 1) * 1440);
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
-/** Files kept on another address of NASA's, which only sends on to this one. */
-const url = (x: Raw) => x.https_url.replace("//mars.jpl.nasa.gov/", "//mars.nasa.gov/");
 const tilt = (x: Raw) => parseFloat(x.extended.mast_el ?? "");
 
 /** Worth a look: whole and large enough; and from the navigation camera by day, once its mast was up, and not of the sky. */
@@ -61,10 +69,10 @@ function usable(x: Raw) {
 /** Pairs each frame with its small copy, and finds where the rover stood for the cameras that don't say. */
 function frames(items: Raw[]): Frame[] {
   const copies = new Map<string, string>(), places = items.filter((x) => x.site !== null).sort((a, b) => (a.date_taken < b.date_taken ? -1 : 1));
-  for (const x of items) { const p = parts(x); if (x.is_thumbnail && p && p[2] !== "U") copies.set(p[1], url(x)); }
+  for (const x of items) { const p = parts(x); if (x.is_thumbnail && p && p[2] !== "U") copies.set(p[1], x.https_url); }
   return items.filter(usable).flatMap((x) => {
     const p = parts(x);
-    if (!p) return [{ x, copy: url(x).replace(/\.\w+$/, "-thm.jpg"), site: x.site, drive: x.drive, shot: x.imageid, kind: "" }];
+    if (!p) return [{ x, copy: x.https_url.replace(/\.\w+$/, "-thm.jpg"), site: x.site, drive: x.drive, shot: x.imageid, kind: "" }];
     const copy = copies.get(p[1]);
     if (!copy) return [];
     // Between two frames from the same place, it was there too.
@@ -154,7 +162,7 @@ export const curiosity: Source<Frame> = {
     const kept: Squares[] = [];
     let brush = 0;
     return copies.map((jpeg, i) => {
-      const q = jpeg && squares(jpeg);
+      const q = jpeg && kept.length < MOST ? squares(jpeg) : null;
       if (!q || fault(q, best[i]) || kept.some((k) => alike(k, q) > 0.95)) return false;
       // It checks its cleaning brush from every side, always in a frame of this size: two will do.
       if (best[i].x.instrument === "MAST_RIGHT" && q.w === 96 && q.h === 96 && ++brush > 2) return false;
@@ -164,7 +172,7 @@ export const curiosity: Source<Frame> = {
     });
   },
   photo: ({ x, copy, site, drive, kind }): RoverPhoto => {
-    const src = kind ? url(x) : url(x).replace(/\.\w+$/, "-br.jpg");
+    const src = kind ? x.https_url : x.https_url.replace(/\.\w+$/, "-br.jpg");
     // R is made of several, sharp at different depths: its time is when the rover put it together, hours later.
     const made = kind === "R";
     return { id: String(x.id), camera: CAMERAS[camera(x)], at: made ? null : at(x), src, small: kind ? copy : src, credit: x.image_credit, site: made ? null : site, drive: made ? null : drive, ...(kind === "C" && x.instrument.startsWith("MAST") && { raw: true }) };
@@ -173,7 +181,8 @@ export const curiosity: Source<Frame> = {
   time: ({ x }) => x.date_taken,
   /** Its last sols can be films of clouds and nothing else. */
   async newest(get) {
-    const { items } = await ask(get, 600, "order=sol+desc&per_page=1&page=0"), last = items[0].sol;
+    const { items } = await ask(get, 600, "order=sol+desc&per_page=1&page=0"), last = items[0]?.sol;
+    if (last === undefined) throw new Error("The service has no photos");
     return (await curiosity.nearest(get, last + 1, "before")) ?? last;
   },
   async nearest(get, sol, way) {

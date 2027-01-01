@@ -15,9 +15,12 @@ import { ROVERS, theRover, useRover } from "./rovers";
 import { useSol } from "./useSol";
 
 const FT = 0.3048, MI = 1609.344;
-/** Metres driven, and metres climbed: ["28.14", "mi", "miles"], ["2,072", "ft", "feet"]. */
+/** Metres driven, and metres climbed or descended: ["28.14", "mi", "miles"], ["2,072", "ft", "feet higher...", "Climbed"]. */
 const drivenParts = (m: number, u: Units) => (u === "imperial" ? [(m / MI).toFixed(2), "mi", "miles"] : [(m / 1000).toFixed(2), "km", "kilometres"]);
-const climbParts = (m: number, u: Units) => [Math.round(u === "imperial" ? m / FT : m).toLocaleString("en-US"), u === "imperial" ? "ft" : "m", u === "imperial" ? "feet higher than the landing site" : "metres higher than the landing site"];
+const climbParts = (m: number, u: Units) => {
+  const n = Math.round(u === "imperial" ? m / FT : m);
+  return [Math.abs(n).toLocaleString("en-US"), u === "imperial" ? "ft" : "m", `${u === "imperial" ? "feet" : "metres"} ${n < 0 ? "lower" : "higher"} than the landing site`, n < 0 ? "Descended" : "Climbed"];
+};
 
 /** Under the readouts: that the position is the last one reported, or what the rover did that sol. */
 function Placed({ stops, sol, units }: { stops: Stop[]; sol: number; units: Units }) {
@@ -43,6 +46,7 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
   useSecondTick();
   useFoldCue(ref, stops);
   const sol = useSol(), here = stops && stopOn(stops, sol), light = lightTimeParts(readout("Mars", displayTime()).lightSec);
+  const climbed = here && climbParts(here.heightM - stops[0].heightM, units);
   const row = (label: string, parts: string[] | null) => (
     <div>
       <dt className="label-mono">{label}</dt>
@@ -56,7 +60,7 @@ export function RoverRail({ stops }: { stops: Stop[] | null }) {
       <h2 className="body-name is-craft" id="rover-name">{rover.name}</h2>
       <dl className="readouts">
         {row("Driven", here && drivenParts(here.drivenM, units))}
-        {row("Climbed", here && climbParts(here.heightM - stops[0].heightM, units))}
+        {row(climbed?.[3] ?? "Climbed", climbed)}
         <div>
           <dt className="label-mono">Light time</dt>
           <dd>

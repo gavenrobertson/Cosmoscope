@@ -4,11 +4,11 @@ import * as THREE from "three";
 import type { Rover } from "./rovers";
 
 interface GroundFile { cols: number; rows: number; low: number; step: [number, number]; east: number; north: number; radius: number }
-/** From the Worker (worker/route.ts), or as saved at the last publish (scripts/build-route.mjs). The end of a sol the rover drove on: sol, NASA's site and drive numbers, metres east and south of the corner, height, metres driven, and metres driven that sol where the total is too rounded to say. */
-type StopRow = [number, number, number, number, number, number, number, number?];
+/** From the Worker (worker/route.ts), or as saved at the last publish (scripts/build-route.mjs). The end of a sol the rover drove on: sol, NASA's site and drive numbers, metres east and south of the corner, height, metres driven, and, where the total is too rounded to say, metres driven that sol, then any older site and drive numbers of the same place. */
+type StopRow = [number, number, number, number, number, number, number, number?, ...number[]];
 interface RouteFile { fetched: string; stops: StopRow[]; line: { at: number[]; sol: number[] }[] }
 
-export interface Stop { sol: number; site: number; drive: number; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number; /** Metres driven that sol. */ droveM: number; /** Its point on the track. */ point: number }
+export interface Stop { sol: number; site: number; drive: number; /** Older numbers of the same place: site, drive, site, drive. */ was: number[]; at: THREE.Vector3; lat: number; lon: number; heightM: number; drivenM: number; /** Metres driven that sol. */ droveM: number; /** Its point on the track. */ point: number }
 export interface Ground {
   cols: number; rows: number;
   /** Kilometres between points, east and south. */
@@ -72,8 +72,8 @@ export async function loadGround(rover: Rover, small: boolean, anisotropy: numbe
   let point = 0;
   const upTo = (sol: number) => { while (point + 1 < ground.track.sol.length && ground.track.sol[point + 1] <= sol) point++; return point; };
   const squeeze = g.step[0] / g.step[1];
-  ground.stops = r.stops.map(([sol, site, drive, x, z, heightM, drivenM, droveM], i) => ({
-    sol, site, drive, heightM, drivenM, droveM: droveM ?? drivenM - (r.stops[i - 1]?.[6] ?? 0), point: upTo(sol),
+  ground.stops = r.stops.map(([sol, site, drive, x, z, heightM, drivenM, droveM, ...was], i) => ({
+    sol, site, drive, was, heightM, drivenM, droveM: droveM ?? drivenM - (r.stops[i - 1]?.[6] ?? 0), point: upTo(sol),
     at: onGround(ground, x / 1000 - halfX, z / 1000 - halfZ),
     lat: ((g.north - z) / g.radius) * THREE.MathUtils.RAD2DEG,
     lon: ((g.east + x / squeeze) / g.radius) * THREE.MathUtils.RAD2DEG,

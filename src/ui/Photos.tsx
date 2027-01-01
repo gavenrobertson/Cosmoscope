@@ -40,6 +40,7 @@ function develop(canvas: HTMLCanvasElement, photo: HTMLImageElement, copy: HTMLI
   const color = document.createElement("canvas"), a = color.getContext("2d"), c = canvas.getContext("2d");
   if (!a || !c) return;
   color.width = w; color.height = h;
+  a.imageSmoothingEnabled = false; // or the last row would fade out as it's stretched
   a.drawImage(copy, 0, 0);
   if (w > cw) a.drawImage(copy, cw - 1, 0, 1, ch, cw, 0, w - cw, ch);
   if (h > ch) a.drawImage(color, 0, ch - 1, w, 1, 0, ch, w, h - ch);

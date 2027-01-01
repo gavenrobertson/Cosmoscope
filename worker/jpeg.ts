@@ -48,7 +48,7 @@ export function squares(jpeg: Uint8Array): Squares | null {
     }
     i = end;
   }
-  if (!w || !h || !parts.length || parts.some((p) => !p.q || !p.dc || !p.ac)) return null;
+  if (!w || !h || w * h > 4e6 || !parts.length || parts.some((p) => !p.q || !p.dc || !p.ac)) return null;
   const maxH = Math.max(...parts.map((p) => p.h)), maxV = Math.max(...parts.map((p) => p.v));
   const across = Math.ceil(w / 8 / maxH), down = Math.ceil(h / 8 / maxV);
   for (const p of parts) { p.last = 0; p.cols = across * p.h; p.mean = new Float32Array(p.cols * down * p.v); p.busy = new Float32Array(p.mean.length); }
@@ -79,8 +79,8 @@ export function squares(jpeg: Uint8Array): Squares | null {
   };
 
   for (let m = 0; m < across * down; m++) {
+    if (spent > bits) return null; // cut short
     if (every && m && m % every === 0) {
-      if (spent > bits) return null; // cut short
       hold = bits = spent = 0;
       while (i + 1 < jpeg.length && !(jpeg[i] === 0xff && jpeg[i + 1] >= 0xd0 && jpeg[i + 1] <= 0xd7)) i++;
       i += 2;

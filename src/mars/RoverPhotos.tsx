@@ -21,11 +21,11 @@ function useHeading() {
   const { of, found } = usePhotos();
   return of === "now" ? `Newest photos${found ? ` · sol ${found.sol}` : ""}` : `Photos · sol ${of}`;
 }
-/** No photos from this sol, and the closest one that has some. */
+/** None worth showing (NASA may have empty or broken ones), and the closest sol that has some. */
 function None({ nearest, onGo }: { nearest: number | null; onGo?: () => void }) {
   return (
     <div className="photos-failed" role="status">
-      <p className="sheet-text">No photos from this sol.</p>
+      <p className="sheet-text">No photos to show from this sol.</p>
       {nearest !== null && <button type="button" className="rail-action" onClick={() => { onGo?.(); goToSol(nearest); }}>Go to sol {nearest}</button>}
     </div>
   );
@@ -57,7 +57,7 @@ const NOTE = { before: "Before it drove", during: "On the way", unmapped: null }
 
 /** The Details sheet: up to 24 photos of the sol on the clock, and where NASA has the rest. */
 export function RoverDetails({ stops }: { stops: Stop[] | null }) {
-  const { of, found, failed } = usePhotos(), heading = useHeading(), { id, name, photo, album } = useRover();
+  const { of, found, failed } = usePhotos(), heading = useHeading(), { name, photo, album } = useRover();
   const places = found && stops ? found.photos.map((p) => takenAt(p, found.sol, stops)) : [];
   const box = useRef<HTMLDivElement>(null);
   // A button that went with what it did leaves the focus nowhere: the heading takes it.
@@ -70,13 +70,11 @@ export function RoverDetails({ stops }: { stops: Stop[] | null }) {
           return { key: p.id, href: photo(p.id), ...large(p), title: p.camera, more: taken(p).map((t) => `, ${t}`).join(""), lines: [`Sol ${found!.sol}`, ...taken(p), ...(p.raw ? ["Color added"] : []), ...(note ? [note] : [])], credit: p.credit };
         })}>
           {failed ? <PhotosFailed onRetry={retryPhotos} /> : !found ? <p className="sheet-text" role="status">Loading the photos</p> : !found.photos.length ? <None nearest={found.nearest} onGo={() => setState({ photo: null })} /> : (
-            <p className="sheet-text">Picked from the raw photos {name} sent that sol{id === "curiosity" && ", color first"}. {id === "curiosity"
-              ? found.photos.some((p) => p.raw) && "Many from Mastcam, its color camera, come in gray with a small copy in color. That color is laid over them here."
-              : "Raw means the colors are the camera\u2019s own: Mars isn\u2019t as green as some of them."}{places.includes("unmapped") && " It had driven on since its last reported place, so where these were taken isn\u2019t on the map yet."}</p>
+            <p className="sheet-text">Picked from the raw photos {name} sent that sol. Raw means the colors are the camera&rsquo;s own: Mars isn&rsquo;t as green as some of them.{found.photos.some((p) => p.raw) && " Many from Mastcam come in gray with a small copy in color, and that color is laid over them here."}{places.includes("unmapped") && " It had driven on since its last reported place, so where these were taken isn\u2019t on the map yet."}</p>
           )}
         </PhotoGrid>
       </div>
-      {found && found.photos.length > 0 && <p className="sheet-text"><a href={album(found.sol)} target="_blank" rel="noreferrer">All raw photos from sol {found.sol}<span className="visually-hidden"> (opens in a new tab)</span></a></p>}
+      {found && <p className="sheet-text"><a href={album(found.sol)} target="_blank" rel="noreferrer">All raw photos from sol {found.sol}<span className="visually-hidden"> (opens in a new tab)</span></a></p>}
     </Sheet>
   );
 }
